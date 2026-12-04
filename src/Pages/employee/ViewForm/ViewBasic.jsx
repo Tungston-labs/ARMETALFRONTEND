@@ -115,6 +115,7 @@ const ViewBasic = () => {
       paid_leave: employeeDetail.paid_leave || "",
       contract_expiry_date: employeeDetail.contract_expiry_date || "",
       role: employeeDetail.role || "",
+      contract_number: employeeDetail.contract_number || "",
       idcard: employeeDetail.idcard || "",
       company,
       aadar_number:
@@ -153,6 +154,13 @@ const ViewBasic = () => {
     });
     delete payload.company;
 
+    // Send an empty value if one of these was cleared, so it is removed
+    ["contract_number", "insurance_number"].forEach((field) => {
+      if (employeeDetail[field] && !formData[field]?.trim()) {
+        payload[field] = "";
+      }
+    });
+
     // ✅ Always send leave fields (blank => 0) and the recalculated total.
     // Must come AFTER the cleanup loop so they are not deleted.
     LEAVE_FIELDS.forEach((field) => {
@@ -164,7 +172,6 @@ const ViewBasic = () => {
 
     if (isIndiaCompany(country)) {
       delete payload.iqama_number;
-      delete payload.insurance_number;
       delete payload.visa_expiry_date;
 
       if (!payload.aadar_number?.trim())
@@ -351,6 +358,17 @@ const ViewBasic = () => {
             />
           </FieldGroup>
         )}
+
+        <FieldGroup>
+          <Label>Contract Number</Label>
+          <Input
+            name="contract_number"
+            value={formData.contract_number || ""}
+            onChange={handleChange}
+            placeholder="Enter Contract Number"
+            autoComplete="off"
+          />
+        </FieldGroup>
 
         <FieldGroup>
           <Label>Employee Contract</Label>

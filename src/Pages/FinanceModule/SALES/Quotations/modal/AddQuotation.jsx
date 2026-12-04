@@ -57,12 +57,6 @@ const emptyForm = {
   items: [defaultItem()],
 };
 
-// Bridges the flat mock row shape (SalesOrders.columns.jsx) into the
-// nested shape this form works with. Swap out once a real
-// "get order detail by id" endpoint exists — items/from/payment
-// currently have no source data and are left at defaults. Fields like
-// so_number, due_date, payment_terms, warehouse aren't in the mock data
-// yet, so they'll come back blank until salesOrderData includes them.
 const mapRowToFormData = (row) => ({
   orderNumber: row.order_number || "",
   soNumber: row.so_number || "",
@@ -91,9 +85,6 @@ const AddingOrder = ({ mode = "order", onCancel, onPreview }) => {
   const isEditMode = Boolean(id) && !isQuoteMode;
   const today = new Date().toISOString().split("T")[0];
 
-  // Prefer the row passed via navigate() state (fast path, no lookup).
-  // Fall back to the mock-data lookup for direct links/page refreshes,
-  // where location.state is empty.
   const existingRow = isEditMode
     ? location.state?.orderData || getOrderById(id)
     : null;

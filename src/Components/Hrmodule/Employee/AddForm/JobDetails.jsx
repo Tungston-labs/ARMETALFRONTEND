@@ -65,6 +65,7 @@ const JobDetails = forwardRef(
       phno: "",
       iqama_number: "",
       passport_number: "",
+      contract_number: "",
       employeeContract: "",
       workPermit: "",
       insurance_number: "",
@@ -341,6 +342,12 @@ const renderError = (field) => {
               {renderError("passport_number")}
             </FormGroup>
           )}
+
+          <FormGroup>
+            <Label>Contract Number</Label>
+            <Input name="contract_number" value={formData.contract_number || ""} onChange={handleChange} placeholder="Enter Contract Number" autoComplete="off" />
+            {renderError("contract_number")}
+          </FormGroup>
 
           <FormGroup>
             <Label>Employee Contract</Label>
