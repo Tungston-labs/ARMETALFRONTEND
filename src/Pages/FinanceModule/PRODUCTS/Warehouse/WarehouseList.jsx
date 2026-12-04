@@ -5,11 +5,11 @@ import { useNavigate } from "react-router-dom";
 import {
   FiBox,
   FiCreditCard,
+  FiEdit,
   FiInfo,
   FiPackage,
   FiUpload,
 } from "react-icons/fi";
-
 import ReusableHeader from "../../../../Components/ReusableTable/ReusableHeader";
 import ReusableTable from "../../../../Components/ReusableTable/ReusableTable";
 import ReusablePagination from "../../../../Components/Pagination/ReusablePagination";
@@ -31,8 +31,9 @@ import {
   FilterTag,
   FilterTagBar,
   PageContainer,
+  UpdateButton,
 } from "./WarehouseList.styles";
-
+import UploadStockModal from "./modal/UploadStockModal";
 const PAGE_SIZE = 20;
 
 const formatTwoDigits = (value) => {
@@ -92,7 +93,8 @@ const WarehouseList = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-
+  const [isStockModalOpen, setIsStockModalOpen] = useState(false);
+  const [uploadingStock, setUploadingStock] = useState(false);
   // Debounce search
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -157,6 +159,29 @@ const WarehouseList = () => {
     [navigate],
   );
 
+ const handleUpdateProduct = () => setIsStockModalOpen(true);
+
+const closeStockModal = () => {
+  if (uploadingStock) return;
+  setIsStockModalOpen(false);
+};
+const handleDownloadTemplate = () => {
+  // call your template download service here
+};
+
+const handleUploadStock = async (file) => {
+  setUploadingStock(true);
+  try {
+    // await uploadStockFile(file);  // your API call
+    setIsStockModalOpen(false);
+    loadWarehouses();
+    dispatch(fetchWarehouseKpi());
+  } catch (err) {
+    console.error("Failed to upload stock:", err);
+  } finally {
+    setUploadingStock(false);
+  }
+};
   const handleSaveWarehouse = async (formData) => {
     try {
       await dispatch(addWarehouse(buildWarehousePayload(formData))).unwrap();
@@ -354,6 +379,12 @@ const WarehouseList = () => {
         showStatus
         showDepartment={false}
         showDate={false}
+        rightAction={
+          <UpdateButton type="button" onClick={handleUpdateProduct}>
+            <FiEdit size={14} />
+            UPDATE PRODUCT
+          </UpdateButton>
+        }
       />
 
       {nearFull && (
@@ -405,6 +436,14 @@ const WarehouseList = () => {
           error={createErrorMessage}
         />
       )}
+
+      <UploadStockModal
+  show={isStockModalOpen}
+  onClose={closeStockModal}
+  onDownloadTemplate={handleDownloadTemplate}
+  onUpload={handleUploadStock}
+  loading={uploadingStock}
+/>
     </PageContainer>
   );
 };

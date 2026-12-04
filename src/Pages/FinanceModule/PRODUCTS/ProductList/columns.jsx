@@ -63,10 +63,10 @@ export const getProductColumns = ({ onEdit, onDelete }) => [
         accessor: "category_name",
         header: "Category",
     },
-    {
-        accessor: "supplier",
-        header: "Supplier",
-    },
+    // {
+    //     accessor: "supplier",
+    //     header: "Supplier",
+    // },
     {
         accessor: "unit",
         header: "Unit",
@@ -74,6 +74,10 @@ export const getProductColumns = ({ onEdit, onDelete }) => [
     {
         accessor: "hsn_sac_code",
         header: "HSN/SAC",
+    },
+     {
+        accessor: "batch_number",
+        header: "Batch",
     },
     {
         accessor: "warehouse_name",
@@ -91,11 +95,11 @@ export const getProductColumns = ({ onEdit, onDelete }) => [
         accessor: "current_stock",
         header: "Current Stock",
     },
-    {
-        accessor: "stock_status",
-        header: "Stock Status",
-        render: (row) => renderBadge(row.stock_status),
-    },
+    // {
+    //     accessor: "stock_status",
+    //     header: "Stock Status",
+    //     render: (row) => renderBadge(row.stock_status),
+    // },
     
     {
         accessor: "actions",

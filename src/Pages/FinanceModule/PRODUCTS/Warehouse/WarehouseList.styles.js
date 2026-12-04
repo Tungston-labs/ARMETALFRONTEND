@@ -109,4 +109,47 @@ export const FilterTag = styled.span`
     font-weight: 700;
     line-height: 1;
   }
+
 `;
+
+
+export const FilterRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  @media (max-width: 900px) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+`;
+
+/* ReusableFilter keeps the remaining width */
+export const FilterGrow = styled.div`
+  flex: 1;
+  min-width: 0;
+`;
+
+export const UpdateButton = styled.button`
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #fff;
+  background: #3350b5;
+  border: 1px solid #3350b5;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover { filter: brightness(1.08); }
+  &:focus-visible { outline: 2px solid #3350b5; outline-offset: 2px; }
+`;
+

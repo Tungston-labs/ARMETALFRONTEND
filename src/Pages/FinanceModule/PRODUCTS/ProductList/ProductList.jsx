@@ -1,12 +1,8 @@
 import React, { useMemo, useState, useEffect } from "react";
 
-import {
-    useDispatch,
-    useSelector,
-} from "react-redux";
-import {
-    PiPackage,
-} from "react-icons/pi";
+import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import { PiPackage } from "react-icons/pi";
 import {
     LuPackageCheck,
     LuPackageMinus,
@@ -20,48 +16,29 @@ import ReusableFilter from "../../../../Components/ReusableTable/ReusableFilter"
 import ReusableTable from "../../../../Components/ReusableTable/ReusableTable";
 import ReusablePagination from "../../../../Components/Pagination/ReusablePagination";
 import StatsCards from "../../../../Components/StatsCards/StatsCards.jsx";
-import AddProductModal from "./modal/AddProductModal";
+import ReusableConfirmModal from "../../../../Components/modals/ReusableConfirmModal.jsx";
 
 import {
-    addProduct,
-    editProduct,
     removeProduct,
-    getProducts,
-    selectProductCreateLoading,
-    selectProductUpdateLoading,
     selectProductDeleteLoading,
 } from "../../../../Redux/finance/Product/ProductSlice.js";
-
 import { getCategories } from "../../../../Redux/finance/Product/categorySlice.js";
-import { getWarehouses } from "../../../../services/warehouseService";
 
 import { useProductList } from "./productHooks";
-import ReusableConfirmModal from "../../../../Components/modals/ReusableConfirmModal.jsx";
 
 const ProductList = () => {
     const dispatch = useDispatch();
+    const navigate = useNavigate();
 
-    const [warehouses, setWarehouses] = useState([]);
-    const [showProductModal, setShowProductModal] = useState(false);
-    const [editingProduct, setEditingProduct] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
 
-    const createLoading = useSelector(
-        selectProductCreateLoading
-    );
-
-    const updateLoading = useSelector(
-        selectProductUpdateLoading
-    );
-
-    const deleteLoading = useSelector(
-        selectProductDeleteLoading
-    );
+    const deleteLoading = useSelector(selectProductDeleteLoading);
 
     const categoryOptions = useSelector(
         (state) => state.category?.categories || []
     );
 
+    // categories are only needed for the filter dropdown now
     useEffect(() => {
         dispatch(
             getCategories({
@@ -69,22 +46,6 @@ const ProductList = () => {
                 page_size: 100,
             })
         );
-
-        getWarehouses({
-            page: 1,
-            page_size: 100,
-        })
-            .then((response) => {
-                const rows = Array.isArray(response)
-                    ? response
-                    : (response?.results || response?.data?.results || response?.data || []);
-
-                setWarehouses(Array.isArray(rows) ? rows : []);
-            })
-            .catch((error) => {
-                console.error("Failed to load product warehouse options:", error);
-                setWarehouses([]);
-            });
     }, [dispatch]);
 
     const {
@@ -104,53 +65,19 @@ const ProductList = () => {
         handleType,
         handleStockStatus,
         handlePageChange,
-            loadProducts,
+        loadProducts,
     } = useProductList();
 
-   const refreshList = () => {
-    loadProducts();
-};
-
-    const handleOpenAddModal = () => {
-        setEditingProduct(null);
-        setShowProductModal(true);
+    const refreshList = () => {
+        loadProducts();
     };
 
-    const handleCloseProductModal = () => {
-        setShowProductModal(false);
-        setEditingProduct(null);
-    };
-
-    const handleSaveProduct = async (data) => {
-        try {
-            if (editingProduct) {
-                await dispatch(
-                    editProduct({
-                        id: editingProduct.id,
-                        productData: data,
-                    })
-                ).unwrap();
-            } else {
-                await dispatch(
-                    addProduct(data)
-                ).unwrap();
-            }
-
-            refreshList();
-            handleCloseProductModal();
-        } catch (error) {
-            console.error(
-                editingProduct
-                    ? "Update product failed:"
-                    : "Create product failed:",
-                error
-            );
-        }
-    };
+    // add / edit now open the ProductForm page
+    const handleOpenAdd = () => navigate("/products/add");
 
     const handleEdit = (row) => {
-        setEditingProduct(row);
-        setShowProductModal(true);
+        const product = row?.original ?? row; // works with either row shape
+        navigate(`/products/edit/${product.id}`, { state: { product } });
     };
 
     const handleDeleteClick = (row) => {
@@ -165,16 +92,10 @@ const ProductList = () => {
         if (!deleteTarget) return;
 
         try {
-            await dispatch(
-                removeProduct(deleteTarget.id)
-            ).unwrap();
-
+            await dispatch(removeProduct(deleteTarget.id)).unwrap();
             refreshList();
         } catch (error) {
-            console.error(
-                "Delete product failed:",
-                error
-            );
+            console.error("Delete product failed:", error);
         } finally {
             setDeleteTarget(null);
         }
@@ -186,6 +107,7 @@ const ProductList = () => {
                 onEdit: handleEdit,
                 onDelete: handleDeleteClick,
             }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         []
     );
 
@@ -230,21 +152,14 @@ const ProductList = () => {
     return (
         <>
             <div style={{ padding: 20 }}>
-
                 <ReusableHeader
                     title="Product List"
-                    breadcrumbs={[
-                        "Products",
-                        "Product List",
-                    ]}
+                    breadcrumbs={["Products", "Product List"]}
                     buttonText="+ADD NEW PRODUCT"
-                    onButtonClick={handleOpenAddModal}
+                    onButtonClick={handleOpenAdd}
                 />
 
-                <StatsCards
-                    cards={statsCards}
-                    loading={loading}
-                />
+                <StatsCards cards={statsCards} loading={loading} />
 
                 <ReusableFilter
                     search={search}
@@ -253,10 +168,7 @@ const ProductList = () => {
                     showSearch
 
                     status={status}
-                    statuses={[
-                        "Active",
-                        "Inactive",
-                    ]}
+                    statuses={["Active", "Inactive"]}
                     onStatus={handleStatus}
                     showStatus
 
@@ -265,40 +177,25 @@ const ProductList = () => {
                             key: "category",
                             value: category,
                             onChange: handleCategory,
-                            options:
-                                categoryOptions.map(
-                                    (c) => ({
-                                        label:
-                                            c.category_name,
-                                        value: c.id,
-                                    })
-                                ),
-                            placeholder:
-                                "All Category",
+                            options: categoryOptions.map((c) => ({
+                                label: c.category_name,
+                                value: c.id,
+                            })),
+                            placeholder: "All Category",
                         },
                         {
                             key: "type",
                             value: type,
                             onChange: handleType,
-                            options: [
-                                "Product",
-                                "Service",
-                            ],
-                            placeholder:
-                                "All Type",
+                            options: ["Product", "Service"],
+                            placeholder: "All Type",
                         },
                         {
                             key: "stockStatus",
                             value: stockStatus,
-                            onChange:
-                                handleStockStatus,
-                            options: [
-                                "In Stock",
-                                "Low Stock",
-                                "Out of Stock",
-                            ],
-                            placeholder:
-                                "Stock Status",
+                            onChange: handleStockStatus,
+                            options: ["In Stock", "Low Stock", "Out of Stock"],
+                            placeholder: "Stock Status",
                         },
                     ]}
                 />
@@ -317,39 +214,21 @@ const ProductList = () => {
                 />
             </div>
 
-            <AddProductModal
-                isOpen={showProductModal}
-                onClose={handleCloseProductModal}
-                onSave={handleSaveProduct}
-                loading={
-                    editingProduct
-                        ? updateLoading
-                        : createLoading
+            <ReusableConfirmModal
+                show={!!deleteTarget}
+                title="Delete Product"
+                message={
+                    deleteTarget
+                        ? `Are you sure you want to delete "${deleteTarget.product_name}"? This action cannot be undone.`
+                        : ""
                 }
-                warehouses={warehouses}
-                initialData={editingProduct}
-                mode={
-                    editingProduct
-                        ? "edit"
-                        : "add"
-                }
+                confirmText="Delete"
+                cancelText="Cancel"
+                confirmVariant="danger"
+                loadingText="Deleting..."
+                onClose={handleCancelDelete}
+                onConfirm={handleConfirmDelete}
             />
-
-           <ReusableConfirmModal
-    show={!!deleteTarget}
-    title="Delete Product"
-    message={
-        deleteTarget
-            ? `Are you sure you want to delete "${deleteTarget.product_name}"? This action cannot be undone.`
-            : ""
-    }
-    confirmText="Delete"
-    cancelText="Cancel"
-    confirmVariant="danger"
-    loadingText="Deleting..."
-    onClose={handleCancelDelete}
-    onConfirm={handleConfirmDelete}
-/>
         </>
     );
 };
