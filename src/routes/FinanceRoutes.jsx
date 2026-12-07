@@ -1,5 +1,4 @@
 import { Route } from "react-router-dom";
-import WarehouseDetails from "../Pages/FinanceModule/PRODUCTS/Warehouse/WarehouseDetails.jsx";
 import InventoryList from "../Pages/FinanceModule/PRODUCTS/Inventory/Inventorylist.jsx";
 import ProductList from "../Pages/FinanceModule/PRODUCTS/ProductList/ProductList";
 import CategoriesList from "../Pages/FinanceModule/PRODUCTS/Categories/CategoriesList";
@@ -65,6 +64,7 @@ import CashFlow from "../Pages/FinanceModule/REPORTS/CashFlow/CashFlow.jsx";
 import RecurringBill from "../Pages/FinanceModule/SALES/Recurring Billing/modal/RecurringBill.jsx";
 import AddQuotation from "../Pages/FinanceModule/SALES/Quotations/modal/AddQuotation.jsx";
 import WarehouseList from "../Pages/FinanceModule/PRODUCTS/Warehouse/WarehouseList.jsx";
+import WarehouseDetails from "../Pages/FinanceModule/PRODUCTS/Warehouse/Detailpage/WarehouseDetails.jsx";
 import QuotationsList from "../Pages/FinanceModule/SALES/Quotations/QuotationsList.jsx";
 import ProductFormPage from "../Pages/FinanceModule/PRODUCTS/ProductList/modal/ProductForm.jsx"
 const FinanceRoutes = () => {
