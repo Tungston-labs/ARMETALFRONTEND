@@ -5,154 +5,22 @@ import {
   createWarehouse,
   getWarehouseById,
   updateWarehouse as updateWarehouseApi,
+  patchWarehouse as patchWarehouseApi,
   deleteWarehouse as deleteWarehouseApi,
   getWarehouseKpi,
-} from "../../../services/warehouseService";
-
-/* =========================================================
-   FETCH WAREHOUSES
-========================================================= */
-
-export const fetchWarehouses = createAsyncThunk(
-  "warehouse/fetchWarehouses",
-  async (params = {}, { rejectWithValue }) => {
-    try {
-      const response = await getWarehouses(params);
-      return response;
-    } catch (error) {
-      return rejectWithValue(
-        error?.response?.data ||
-        error?.message ||
-        "Failed to fetch warehouses"
-      );
-    }
-  }
-);
-/* =========================================================
-   FETCH WAREHOUSE DETAIL
-========================================================= */
-
-export const fetchWarehouseById = createAsyncThunk(
-  "warehouse/fetchWarehouseById",
-
-  async (id, { rejectWithValue }) => {
-    try {
-      if (id === null || id === undefined || id === "") {
-        return rejectWithValue("Warehouse ID is required");
-      }
-
-      const response = await getWarehouseById(id);
-
-      return response;
-    } catch (error) {
-      return rejectWithValue(
-        error?.response?.data ||
-          error?.message ||
-          "Failed to fetch warehouse detail",
-      );
-    }
-  },
-);
-
-/* =========================================================
-   UPDATE WAREHOUSE
-========================================================= */
-
-export const updateWarehouse = createAsyncThunk(
-  "warehouse/updateWarehouse",
-
-  async ({ id, warehouseData }, { rejectWithValue }) => {
-    try {
-      if (id === null || id === undefined || id === "") {
-        return rejectWithValue("Warehouse ID is required");
-      }
-
-      const response = await updateWarehouseApi(id, warehouseData);
-
-      return response;
-    } catch (error) {
-      return rejectWithValue(
-        error?.response?.data ||
-          error?.message ||
-          "Failed to update warehouse",
-      );
-    }
-  },
-);
-
-/* =========================================================
-   DELETE WAREHOUSE
-========================================================= */
-
-export const deleteWarehouse = createAsyncThunk(
-  "warehouse/deleteWarehouse",
-
-  async (id, { rejectWithValue }) => {
-    try {
-      if (id === null || id === undefined || id === "") {
-        return rejectWithValue("Warehouse ID is required");
-      }
-
-      await deleteWarehouseApi(id);
-
-      return id;
-    } catch (error) {
-      return rejectWithValue(
-        error?.response?.data ||
-          error?.message ||
-          "Failed to delete warehouse",
-      );
-    }
-  },
-);
-
-/* =========================================================
-   FETCH WAREHOUSE KPI
-========================================================= */
-
-export const fetchWarehouseKpi = createAsyncThunk(
-  "warehouse/fetchWarehouseKpi",
-
-  async (_, { rejectWithValue }) => {
-    try {
-      const response = await getWarehouseKpi();
-
-      return response;
-    } catch (error) {
-      return rejectWithValue(
-        error?.response?.data ||
-          error?.message ||
-          "Failed to fetch warehouse KPI",
-      );
-    }
-  },
-);
-
-/* =========================================================
-   ADD WAREHOUSE
-========================================================= */
-
-export const addWarehouse = createAsyncThunk(
-  "warehouse/addWarehouse",
-
-  async (warehouseData, { rejectWithValue }) => {
-    try {
-      const response = await createWarehouse(warehouseData);
-
-      return response;
-    } catch (error) {
-      return rejectWithValue(
-        error?.response?.data ||
-          error?.message ||
-          "Failed to create warehouse",
-      );
-    }
-  },
-);
+  exportWarehouses as exportWarehousesApi,
+  downloadStockTemplate as downloadStockTemplateApi,
+  uploadWarehouseStock as uploadWarehouseStockApi,
+  downloadBlob,
+} from "../../../services/finance/Product/warehouseService";
 
 /* =========================================================
    HELPERS
 ========================================================= */
+const toList = (p) =>
+  [p, p?.results, p?.data, p?.data?.results, p?.results?.data, p?.data?.data]
+    .find(Array.isArray) || [];
+const isEmpty = (v) => v === null || v === undefined || v === "";
 
 /* Supports both { id, ... } and { data: { id, ... } } responses */
 const unwrapObject = (response) =>
@@ -161,6 +29,216 @@ const unwrapObject = (response) =>
   !Array.isArray(response.data)
     ? response.data
     : response;
+
+/*
+  Normalizes any thrown error into something serializable.
+  Handles blob error bodies (responseType: "blob" requests)
+  by reading them as text/JSON.
+*/
+const extractError = async (error, fallback) => {
+  const data = error?.response?.data;
+
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    try {
+      const text = await data.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text || fallback;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+
+  return data || error?.message || fallback;
+};
+
+const EMPTY_KPI = {
+  currency: "SAR",
+  total_warehouses: 0,
+  total_stock_value: "0.00",
+  active_warehouses: 0,
+  inactive_warehouses: 0,
+  average_capacity_used: 0,
+  near_full_capacity: 0,
+};
+
+const num = (v) => (typeof v === "number" ? v : 0);
+
+const normalizeKpi = (payload = {}, currentCurrency) => ({
+  currency: payload.currency || currentCurrency || EMPTY_KPI.currency,
+  total_warehouses: num(payload.total_warehouses),
+  total_stock_value: payload.total_stock_value ?? "0.00",
+  active_warehouses: num(payload.active_warehouses),
+  inactive_warehouses: num(payload.inactive_warehouses),
+  average_capacity_used: num(payload.average_capacity_used),
+  near_full_capacity: num(payload.near_full_capacity),
+});
+
+/* =========================================================
+   THUNKS
+========================================================= */
+
+/* ---------- FETCH WAREHOUSES ---------- */
+
+export const fetchWarehouses = createAsyncThunk(
+  "warehouse/fetchWarehouses",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await getWarehouses(params);
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to fetch warehouses"),
+      );
+    }
+  },
+);
+
+/* ---------- FETCH DETAIL ---------- */
+
+export const fetchWarehouseById = createAsyncThunk(
+  "warehouse/fetchWarehouseById",
+  async (id, { rejectWithValue }) => {
+    try {
+      if (isEmpty(id)) {
+        return rejectWithValue("Warehouse ID is required");
+      }
+      return await getWarehouseById(id);
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to fetch warehouse detail"),
+      );
+    }
+  },
+);
+
+/* ---------- ADD ---------- */
+
+export const addWarehouse = createAsyncThunk(
+  "warehouse/addWarehouse",
+  async (warehouseData, { rejectWithValue }) => {
+    try {
+      return await createWarehouse(warehouseData);
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to create warehouse"),
+      );
+    }
+  },
+);
+
+/* ---------- UPDATE (PUT by default, PATCH when partial: true) ---------- */
+
+export const updateWarehouse = createAsyncThunk(
+  "warehouse/updateWarehouse",
+  async ({ id, warehouseData, partial = false }, { rejectWithValue }) => {
+    try {
+      if (isEmpty(id)) {
+        return rejectWithValue("Warehouse ID is required");
+      }
+      return partial
+        ? await patchWarehouseApi(id, warehouseData)
+        : await updateWarehouseApi(id, warehouseData);
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to update warehouse"),
+      );
+    }
+  },
+);
+
+/* ---------- DELETE ---------- */
+
+export const deleteWarehouse = createAsyncThunk(
+  "warehouse/deleteWarehouse",
+  async (id, { rejectWithValue }) => {
+    try {
+      if (isEmpty(id)) {
+        return rejectWithValue("Warehouse ID is required");
+      }
+      await deleteWarehouseApi(id);
+      return id;
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to delete warehouse"),
+      );
+    }
+  },
+);
+
+/* ---------- KPI ---------- */
+
+export const fetchWarehouseKpi = createAsyncThunk(
+  "warehouse/fetchWarehouseKpi",
+  async (_, { rejectWithValue }) => {
+    try {
+      return await getWarehouseKpi();
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to fetch warehouse KPI"),
+      );
+    }
+  },
+);
+
+/* ---------- EXPORT (CSV / XLSX) ----------
+   Blobs are not serializable, so the file is downloaded inside
+   the thunk and only the filename is returned.
+   Usage: dispatch(exportWarehouses({ exportFormat: "xlsx", status: "active" }))
+*/
+
+export const exportWarehouses = createAsyncThunk(
+  "warehouse/exportWarehouses",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      const { blob, filename } = await exportWarehousesApi(params);
+      downloadBlob(blob, filename);
+      return { filename };
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to export warehouses"),
+      );
+    }
+  },
+);
+
+/* ---------- STOCK TEMPLATE DOWNLOAD ---------- */
+
+export const downloadStockTemplate = createAsyncThunk(
+  "warehouse/downloadStockTemplate",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { blob, filename } = await downloadStockTemplateApi();
+      downloadBlob(blob, filename);
+      return { filename };
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to download stock template"),
+      );
+    }
+  },
+);
+
+/* ---------- STOCK UPLOAD ----------
+   Usage: dispatch(uploadWarehouseStock({ file, onProgress }))
+   Refreshes KPI after a successful upload (stock value changes).
+*/
+
+export const uploadWarehouseStock = createAsyncThunk(
+  "warehouse/uploadWarehouseStock",
+  async ({ file, onProgress } = {}, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await uploadWarehouseStockApi(file, onProgress);
+      dispatch(fetchWarehouseKpi());
+      return response;
+    } catch (error) {
+      return rejectWithValue(
+        await extractError(error, "Failed to upload stock file"),
+      );
+    }
+  },
+);
 
 /* =========================================================
    INITIAL STATE
@@ -178,15 +256,7 @@ const initialState = {
   detailError: null,
 
   /* KPI */
-  kpi: {
-    currency: "SAR",
-    total_warehouses: 0,
-    total_stock_value: "0.00",
-    active_warehouses: 0,
-    inactive_warehouses: 0,
-    average_capacity_used: 0,
-    near_full_capacity: 0,
-  },
+  kpi: { ...EMPTY_KPI },
   kpiLoading: false,
   kpiError: null,
 
@@ -194,6 +264,19 @@ const initialState = {
   currentPage: 1,
   pageSize: 20,
   totalPages: 1,
+
+  /* EXPORT */
+  exporting: false,
+  exportError: null,
+
+  /* STOCK TEMPLATE */
+  templateDownloading: false,
+  templateError: null,
+
+  /* STOCK UPLOAD */
+  uploading: false,
+  uploadResult: null,
+  uploadError: null,
 
   /* LIST / MUTATION STATE */
   loading: false,
@@ -233,6 +316,20 @@ const warehouseSlice = createSlice({
       state.deleteError = null;
     },
 
+    clearExportError: (state) => {
+      state.exportError = null;
+    },
+
+    clearTemplateError: (state) => {
+      state.templateError = null;
+    },
+
+    clearUploadState: (state) => {
+      state.uploading = false;
+      state.uploadResult = null;
+      state.uploadError = null;
+    },
+
     clearWarehouseDetail: (state) => {
       state.warehouseDetail = null;
       state.detailLoading = false;
@@ -264,13 +361,7 @@ const warehouseSlice = createSlice({
 
         const payload = action.payload || {};
 
-        if (Array.isArray(payload.results)) {
-          state.warehouses = payload.results;
-        } else if (Array.isArray(payload)) {
-          state.warehouses = payload;
-        } else {
-          state.warehouses = [];
-        }
+      state.warehouses = toList(payload);
 
         state.total =
           typeof payload.count === "number"
@@ -278,7 +369,7 @@ const warehouseSlice = createSlice({
             : state.warehouses.length;
 
         state.currentPage = action.meta?.arg?.page || 1;
-        state.pageSize = action.meta?.arg?.page_size || 20;
+        state.pageSize = action.meta?.arg?.page_size || state.pageSize || 20;
         state.totalPages = Math.ceil(state.total / state.pageSize) || 1;
 
         state.activeCount =
@@ -295,16 +386,9 @@ const warehouseSlice = createSlice({
                 (w) => String(w?.status || "").toLowerCase() === "inactive",
               ).length;
 
+        /* List endpoint also embeds KPI summary counts */
         if (typeof payload.total_warehouses === "number") {
-          state.kpi = {
-            currency: payload.currency || state.kpi.currency || "SAR",
-            total_warehouses: payload.total_warehouses ?? 0,
-            total_stock_value: payload.total_stock_value ?? "0.00",
-            active_warehouses: payload.active_warehouses ?? 0,
-            inactive_warehouses: payload.inactive_warehouses ?? 0,
-            average_capacity_used: payload.average_capacity_used ?? 0,
-            near_full_capacity: payload.near_full_capacity ?? 0,
-          };
+          state.kpi = normalizeKpi(payload, state.kpi.currency);
         }
       })
 
@@ -334,6 +418,36 @@ const warehouseSlice = createSlice({
         state.detailError =
           action.payload || "Failed to fetch warehouse detail";
         state.warehouseDetail = null;
+      });
+
+    /* ================= ADD ================= */
+
+    builder
+      .addCase(addWarehouse.pending, (state) => {
+        state.creating = true;
+        state.createError = null;
+      })
+
+      .addCase(addWarehouse.fulfilled, (state, action) => {
+        state.creating = false;
+        state.createError = null;
+
+        const created = unwrapObject(action.payload);
+
+        /* Show the new row immediately; refetch to stay in sync with filters/sort */
+        if (created?.id !== undefined) {
+          state.warehouses.unshift(created);
+          if (state.warehouses.length > state.pageSize) {
+            state.warehouses.pop();
+          }
+          state.total += 1;
+          state.totalPages = Math.ceil(state.total / state.pageSize) || 1;
+        }
+      })
+
+      .addCase(addWarehouse.rejected, (state, action) => {
+        state.creating = false;
+        state.createError = action.payload || "Failed to create warehouse";
       });
 
     /* ================= UPDATE ================= */
@@ -390,6 +504,7 @@ const warehouseSlice = createSlice({
         );
 
         state.total = Math.max(0, state.total - 1);
+        state.totalPages = Math.ceil(state.total / state.pageSize) || 1;
         state.warehouseDetail = null;
       })
 
@@ -409,33 +524,7 @@ const warehouseSlice = createSlice({
       .addCase(fetchWarehouseKpi.fulfilled, (state, action) => {
         state.kpiLoading = false;
         state.kpiError = null;
-
-        const payload = action.payload || {};
-
-        state.kpi = {
-          currency: payload.currency || state.kpi.currency || "SAR",
-          total_warehouses:
-            typeof payload.total_warehouses === "number"
-              ? payload.total_warehouses
-              : 0,
-          total_stock_value: payload.total_stock_value ?? "0.00",
-          active_warehouses:
-            typeof payload.active_warehouses === "number"
-              ? payload.active_warehouses
-              : 0,
-          inactive_warehouses:
-            typeof payload.inactive_warehouses === "number"
-              ? payload.inactive_warehouses
-              : 0,
-          average_capacity_used:
-            typeof payload.average_capacity_used === "number"
-              ? payload.average_capacity_used
-              : 0,
-          near_full_capacity:
-            typeof payload.near_full_capacity === "number"
-              ? payload.near_full_capacity
-              : 0,
-        };
+        state.kpi = normalizeKpi(action.payload || {}, state.kpi.currency);
       })
 
       .addCase(fetchWarehouseKpi.rejected, (state, action) => {
@@ -443,22 +532,61 @@ const warehouseSlice = createSlice({
         state.kpiError = action.payload || "Failed to fetch warehouse KPI";
       });
 
-    /* ================= ADD ================= */
+    /* ================= EXPORT ================= */
 
     builder
-      .addCase(addWarehouse.pending, (state) => {
-        state.creating = true;
-        state.createError = null;
+      .addCase(exportWarehouses.pending, (state) => {
+        state.exporting = true;
+        state.exportError = null;
       })
 
-      .addCase(addWarehouse.fulfilled, (state) => {
-        state.creating = false;
-        state.createError = null;
+      .addCase(exportWarehouses.fulfilled, (state) => {
+        state.exporting = false;
+        state.exportError = null;
       })
 
-      .addCase(addWarehouse.rejected, (state, action) => {
-        state.creating = false;
-        state.createError = action.payload || "Failed to create warehouse";
+      .addCase(exportWarehouses.rejected, (state, action) => {
+        state.exporting = false;
+        state.exportError = action.payload || "Failed to export warehouses";
+      });
+
+    /* ================= STOCK TEMPLATE ================= */
+
+    builder
+      .addCase(downloadStockTemplate.pending, (state) => {
+        state.templateDownloading = true;
+        state.templateError = null;
+      })
+
+      .addCase(downloadStockTemplate.fulfilled, (state) => {
+        state.templateDownloading = false;
+        state.templateError = null;
+      })
+
+      .addCase(downloadStockTemplate.rejected, (state, action) => {
+        state.templateDownloading = false;
+        state.templateError =
+          action.payload || "Failed to download stock template";
+      });
+
+    /* ================= STOCK UPLOAD ================= */
+
+    builder
+      .addCase(uploadWarehouseStock.pending, (state) => {
+        state.uploading = true;
+        state.uploadError = null;
+        state.uploadResult = null;
+      })
+
+      .addCase(uploadWarehouseStock.fulfilled, (state, action) => {
+        state.uploading = false;
+        state.uploadError = null;
+        state.uploadResult = action.payload || { success: true };
+      })
+
+      .addCase(uploadWarehouseStock.rejected, (state, action) => {
+        state.uploading = false;
+        state.uploadError = action.payload || "Failed to upload stock file";
       });
   },
 });
@@ -472,6 +600,9 @@ export const {
   clearCreateWarehouseError,
   clearUpdateWarehouseError,
   clearDeleteWarehouseError,
+  clearExportError,
+  clearTemplateError,
+  clearUploadState,
   clearWarehouseDetail,
   clearWarehouses,
 } = warehouseSlice.actions;

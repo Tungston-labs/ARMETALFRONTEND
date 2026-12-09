@@ -900,15 +900,9 @@ export const UploadButton = styled.button`
   }
 `;
 export const Page = styled.div`
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
   padding: 20px;
-
   background: #f5f8ff;
-
-  font-family: "Poppins", sans-serif;
-
+  
   @media (max-width: 768px) {
     padding: 14px;
   }

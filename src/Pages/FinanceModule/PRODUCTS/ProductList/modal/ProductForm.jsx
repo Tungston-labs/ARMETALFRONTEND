@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { PiPlus, PiFloppyDisk, PiCaretDown } from "react-icons/pi";
 import {
   Page, SectionTitle, Card, Grid, Field, Label, Required,
@@ -6,40 +6,43 @@ import {
   AddButton, Actions, CancelButton, SaveButton,
 } from "./Styles";
 import ReusableHeader from "../../../../../Components/ReusableTable/ReusableHeader";
+import { mapProductToForm } from "./productFormMapper";
 
-/* ------------------------------------------------------------------
-   Field configs – add / remove / reorder fields here only
-   component: "input" (default) | "select"
-------------------------------------------------------------------- */
 const basicFields = [
   {
     name: "type", label: "Type", component: "select", required: true,
-    placeholder: "Product",
+    placeholder: "Select type",
     options: [
       { label: "Product", value: "product" },
       { label: "Service", value: "service" },
     ],
   },
   { name: "name", label: "Product Name", required: true },
-  { name: "code", label: "Product Code", readOnly: true },
+  { name: "code", label: "Product Code", readOnly: true, placeholder: "Auto-generated" },
   {
     name: "category", label: "Category", component: "select", required: true,
-    placeholder: "Hardware",
-    options: [
-      { label: "Hardware", value: "hardware" },
-      { label: "Software", value: "software" },
-    ],
+    placeholder: "Select category",
+    options: [],
   },
   { name: "brand", label: "Brand", placeholder: "DBB" },
-  {
-    name: "unit", label: "Unit", component: "select", required: true,
-    placeholder: "Piece",
-    options: [
-      { label: "Piece", value: "piece" },
-      { label: "Box", value: "box" },
-      { label: "Kg", value: "kg" },
-    ],
-  },
+ {
+  name: "unit",
+  label: "Unit",
+  component: "select",
+  required: true,
+  placeholder: "Select unit",
+  options: [
+    { label: "Piece (PCS)", value: "PCS" },
+    { label: "Box", value: "Box" },
+    { label: "Pack", value: "Pack" },
+    { label: "Month", value: "Month" },
+    { label: "Project", value: "Project" },
+    { label: "Set", value: "Set" },
+    { label: "Kilogram (Kg)", value: "Kg" },
+    { label: "Meter", value: "Meter" },
+    { label: "Other", value: "Other" },
+  ],
+},
   { name: "hsCode", label: "HS Code", placeholder: "65498465" },
   { name: "taxRate", label: "Tax Rate (%)", placeholder: "15 %", required: true },
   {
@@ -50,20 +53,20 @@ const basicFields = [
 
 const batchFields = [
   { name: "batchNumber", label: "Batch Number", placeholder: "BATCH001", required: true },
-  { name: "costPrice", label: "Cost Price (SAR)", type: "number", min: 0, placeholder: "1000", required: true },
-  { name: "sellingPrice", label: "Selling Price", type: "number", min: 0, placeholder: "1500", required: true },
+  { name: "costPrice", label: "Cost Price (SAR)", type: "number", min: 0, step: "0.01", placeholder: "1000", required: true },
+  { name: "sellingPrice", label: "Selling Price", type: "number", min: 0, step: "0.01", placeholder: "1500", required: true },
   {
     name: "warehouse", label: "Warehouse", component: "select", required: true,
-    placeholder: "Ware House 1",
-    options: [
-      { label: "Ware House 1", value: "wh1" },
-      { label: "Ware House 2", value: "wh2" },
-    ],
+    placeholder: "Select warehouse",
+    options: [],
   },
-  { name: "expiry", label: "Expiry (Optional)", placeholder: "DD/MM/YYYY" },
+  { name: "expiry", label: "Expiry (Optional)", type: "date" },
   { name: "openingStock", label: "Opening Stock Quantity", type: "number", min: 0, placeholder: "100", required: true },
-  { name: "currentQuantity", label: "Current Quantity", type: "number", min: 0, placeholder: "100", required: true },
+  { name: "currentQuantity", label: "Current Quantity", type: "number", readOnly: true, editOnly: true },
 ];
+
+/* A service has no batches, just one price row */
+const SERVICE_PRICE_FIELDS = ["costPrice", "sellingPrice"];
 
 /* ------------------------------------------------------------------
    Initial values are built from the configs
@@ -76,36 +79,15 @@ const buildEmpty = (fields) =>
 const emptyBatch = { ...buildEmpty(batchFields), isNew: true };
 const initialProduct = buildEmpty(basicFields);
 
-// API row -> form state (edit mode). Change the keys if your API differs.
-const toForm = (d) => ({
-  product: {
-    type: d.type ?? "",
-    name: d.product_name ?? d.name ?? "",
-    code: d.product_code ?? d.code ?? "",
-    category: d.category?.id ?? d.category ?? "",
-    brand: d.brand ?? "",
-    unit: d.unit ?? "",
-    hsCode: d.hs_code ?? d.hsCode ?? "",
-    taxRate: d.tax_rate ?? d.taxRate ?? "",
-    reorderLevel: d.reorder_level ?? d.reorderLevel ?? "",
-  },
-  batches: (d.batches || []).map((b) => ({
-    batchNumber: b.batch_number ?? b.batchNumber ?? "",
-    costPrice: b.cost_price ?? b.costPrice ?? "",
-    sellingPrice: b.selling_price ?? b.sellingPrice ?? "",
-    warehouse: b.warehouse?.id ?? b.warehouse ?? "",
-    expiry: b.expiry_date ?? b.expiry ?? "",
-    openingStock: b.opening_stock ?? b.openingStock ?? "",
-    currentQuantity: b.current_quantity ?? b.currentQuantity ?? "",
-    isNew: false,
-  })),
-});
-
 /* ------------------------------------------------------------------
    One reusable field renderer (label + input/select)
 ------------------------------------------------------------------- */
 const FormField = ({ field, value, onChange, id, small, disabled }) => {
-  const { name, label, component, required, options = [], placeholder, span, ...rest } = field;
+  const {
+    name, label, component, required, options = [], placeholder, span,
+    editOnly, // eslint-disable-line no-unused-vars
+    ...rest
+  } = field;
 
   return (
     <Field $span={span}>
@@ -117,7 +99,7 @@ const FormField = ({ field, value, onChange, id, small, disabled }) => {
       {component === "select" ? (
         <SelectWrapper>
           <Select
-            id={id} name={name} value={value} onChange={onChange}
+            id={id} name={name} value={value ?? ""} onChange={onChange}
             required={required} disabled={disabled}
           >
             <option value="" disabled>{placeholder}</option>
@@ -131,12 +113,12 @@ const FormField = ({ field, value, onChange, id, small, disabled }) => {
         <Input
           id={id}
           name={name}
-          value={value}
+          value={value ?? ""}
           onChange={onChange}
           placeholder={placeholder}
           required={required}
           disabled={disabled}
-          {...rest}  /* type, min, readOnly */
+          {...rest}  /* type, min, step, readOnly */
         />
       )}
     </Field>
@@ -146,25 +128,55 @@ const FormField = ({ field, value, onChange, id, small, disabled }) => {
 /* ------------------------------------------------------------------ */
 
 export default function ProductForm({
-  mode = "add",          // "add" | "edit"
-  initialData = null,    // product row when editing
+  mode = "add",             // "add" | "edit"
+  initialData = null,       // API product when editing
   loading = false,
+  error = "",               // formatted API error text
+  categoryOptions = [],     // [{ label, value }]
+  warehouseOptions = [],    // [{ label, value }]
   onSave,
   onCancel,
 }) {
   const isEdit = mode === "edit";
 
   const [product, setProduct] = useState(initialProduct);
-  const [batches, setBatches] = useState([{ ...emptyBatch }]); // add mode: one batch
+  const [batches, setBatches] = useState([{ ...emptyBatch }]);
 
-  // Edit mode: fill the form with the existing product + its batches
+  // Edit mode: fill the form from the API product (mapper does the conversion)
   useEffect(() => {
     if (isEdit && initialData) {
-      const form = toForm(initialData);
-      setProduct(form.product);
-      setBatches(form.batches);
+      const form = mapProductToForm(initialData);
+      setProduct((p) => ({ ...initialProduct, ...form.product }));
+      setBatches(form.batches.length ? form.batches : [{ ...emptyBatch }]);
     }
   }, [isEdit, initialData]);
+
+  const isService = product.type === "service";
+
+  // Inject the real dropdown options into the field configs
+  const basicFieldList = useMemo(
+    () =>
+      basicFields.map((f) => {
+        if (f.name === "category") return { ...f, options: categoryOptions };
+        if (f.name === "type") return { ...f, disabled: isEdit }; // type is fixed once created
+        return f;
+      }),
+    [categoryOptions, isEdit],
+  );
+
+  const batchFieldList = useMemo(() => {
+    let list = batchFields.map((f) =>
+      f.name === "warehouse" ? { ...f, options: warehouseOptions } : f,
+    );
+
+    if (isService) {
+      return list.filter((f) => SERVICE_PRICE_FIELDS.includes(f.name));
+    }
+    if (!isEdit) {
+      list = list.filter((f) => !f.editOnly); // no current quantity when adding
+    }
+    return list;
+  }, [warehouseOptions, isService, isEdit]);
 
   const handleProductChange = (e) =>
     setProduct((p) => ({ ...p, [e.target.name]: e.target.value }));
@@ -172,11 +184,11 @@ export default function ProductForm({
   const handleBatchChange = (index, e) => {
     const { name, value } = e.target;
     setBatches((list) =>
-      list.map((b, i) => (i === index ? { ...b, [name]: value } : b))
+      list.map((b, i) => (i === index ? { ...b, [name]: value } : b)),
     );
   };
 
-  // only used in edit mode
+  // Product edit mode only
   const addBatch = () => setBatches((list) => [...list, { ...emptyBatch }]);
 
   const handleSubmit = (e) => {
@@ -184,14 +196,21 @@ export default function ProductForm({
 
     const clean = ({ isNew, ...batch }) => batch;
 
-    // add  -> the single batch
-    // edit -> only the newly added batches (existing ones are not resent)
-    const batchesToSend = isEdit
-      ? batches.filter((b) => b.isNew).map(clean)
-      : batches.map(clean);
+    let batchesToSend;
+    if (isService) {
+      batchesToSend = [clean(batches[0] || emptyBatch)]; // single price row
+    } else if (isEdit) {
+      batchesToSend = batches.filter((b) => b.isNew).map(clean); // new batches only
+    } else {
+      batchesToSend = batches.map(clean);
+    }
 
     onSave?.({ ...product, batches: batchesToSend });
   };
+
+  // Product: only the first row shows in add mode, service: only one row
+  const visibleBatches = isService ? batches.slice(0, 1) : batches;
+  const batchCols = isService ? 4 : batchFieldList.length;
 
   return (
     <Page onSubmit={handleSubmit}>
@@ -206,44 +225,67 @@ export default function ProductForm({
       <SectionTitle>Basic Information</SectionTitle>
       <Card>
         <Grid $cols={5}>
-          {basicFields.map((field) => (
+          {basicFieldList.map(({ disabled, ...field }) => (
             <FormField
               key={field.name}
               id={field.name}
               field={field}
               value={product[field.name]}
               onChange={handleProductChange}
+              disabled={disabled}
             />
           ))}
         </Grid>
       </Card>
 
-      {/* ---------- Batch information ---------- */}
-      <SectionTitle>Batch Information</SectionTitle>
+      {/* ---------- Batch / price information ---------- */}
+      <SectionTitle>{isService ? "Price Information" : "Batch Information"}</SectionTitle>
       <Card>
-        {batches.map((batch, i) => (
-          <Grid key={i} $cols={7} $gap="14px 16px" style={{ marginBottom: 14 }}>
-            {batchFields.map((field) => (
-              <FormField
-                key={field.name}
-                id={`${field.name}-${i}`}
-                field={field}
-                value={batch[field.name]}
-                onChange={(e) => handleBatchChange(i, e)}
-                disabled={!batch.isNew}   /* existing batches are locked */
-                small
-              />
-            ))}
+        {visibleBatches.map((batch, i) => (
+          <Grid key={i} $cols={batchCols} $gap="14px 16px" style={{ marginBottom: 14 }}>
+            {batchFieldList.map((field) => {
+              const readOnlyField = field.readOnly;
+              return (
+                <FormField
+                  key={field.name}
+                  id={`${field.name}-${i}`}
+                  field={field}
+                  value={batch[field.name]}
+                  onChange={(e) => handleBatchChange(i, e)}
+                  /* existing batches are locked; current quantity is never editable */
+                  disabled={!batch.isNew || readOnlyField}
+                  small
+                />
+              );
+            })}
           </Grid>
         ))}
 
-        {/* Add New only while editing; adding a product allows a single batch */}
-        {isEdit && (
+        {/* "Add New" only for products being edited; adding allows a single batch */}
+        {isEdit && !isService && (
           <AddButton type="button" onClick={addBatch}>
             <PiPlus /> Add New
           </AddButton>
         )}
       </Card>
+
+      {/* ---------- API errors ---------- */}
+      {error && (
+        <div
+          role="alert"
+          style={{
+            margin: "16px 0",
+            padding: 15,
+            borderRadius: 6,
+            background: "#FDEAEA",
+            color: "#D64545",
+            fontSize: 13,
+            whiteSpace: "pre-line",
+          }}
+        >
+          {error}
+        </div>
+      )}
 
       {/* ---------- Actions ---------- */}
       <Actions>

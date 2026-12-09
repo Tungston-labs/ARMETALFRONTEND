@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -16,14 +15,20 @@ import ReusablePagination from "../../../../Components/Pagination/ReusablePagina
 import ReusableFilter from "../../../../Components/ReusableTable/ReusableFilter";
 import StatsCards from "../../../../Components/StatsCards/StatsCards";
 import WarehouseModal from "./modal/WarehouseModal";
+import UploadStockModal from "./modal/UploadStockModal";
 import { buildWarehousePayload, formatApiError } from "./modal/warehouseMapper";
-import { exportWarehouses } from "../../../../services/warehouseService";
 import {
   fetchWarehouses,
   fetchWarehouseKpi,
   addWarehouse,
+  exportWarehouses,
+  downloadStockTemplate,
+  uploadWarehouseStock,
   clearWarehouseError,
   clearCreateWarehouseError,
+  clearExportError,
+  clearTemplateError,
+  clearUploadState,
 } from "../../../../Redux/finance/Product/warehouseSlice";
 import {
   ActionIconButton,
@@ -33,7 +38,7 @@ import {
   PageContainer,
   UpdateButton,
 } from "./WarehouseList.styles";
-import UploadStockModal from "./modal/UploadStockModal";
+
 const PAGE_SIZE = 20;
 
 const formatTwoDigits = (value) => {
@@ -70,6 +75,29 @@ const formatStatusLabel = (value) => {
   return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
 };
 
+const bannerStyle = (kind) => ({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  margin: "12px 0",
+  padding: "10px 14px",
+  fontSize: 13,
+  borderRadius: 8,
+  color: kind === "error" ? "#b91c1c" : "#166534",
+  background: kind === "error" ? "#fef2f2" : "#f0fdf4",
+  border: `1px solid ${kind === "error" ? "#fecaca" : "#bbf7d0"}`,
+});
+
+const bannerCloseStyle = {
+  background: "none",
+  border: "none",
+  cursor: "pointer",
+  fontSize: 16,
+  lineHeight: 1,
+  color: "inherit",
+};
+
 const WarehouseList = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -83,6 +111,12 @@ const WarehouseList = () => {
     kpiLoading,
     creating,
     createError,
+    exporting,
+    exportError,
+    templateDownloading,
+    templateError,
+    uploading,
+    uploadError,
   } = useSelector((state) => state.warehouse);
 
   // Filters
@@ -91,10 +125,12 @@ const WarehouseList = () => {
   const [status, setStatus] = useState("");
   const [nearFull, setNearFull] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Modals / notices
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
-  const [uploadingStock, setUploadingStock] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+
   // Debounce search
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -131,13 +167,18 @@ const WarehouseList = () => {
     dispatch(fetchWarehouseKpi());
   }, [dispatch]);
 
-  // Clear errors on unmount
+  // Clear errors / upload state on unmount
   useEffect(() => {
     return () => {
       dispatch(clearWarehouseError());
       dispatch(clearCreateWarehouseError());
+      dispatch(clearExportError());
+      dispatch(clearTemplateError());
+      dispatch(clearUploadState());
     };
   }, [dispatch]);
+
+  /* ---------------- Add warehouse ---------------- */
 
   const openModal = () => {
     dispatch(clearCreateWarehouseError());
@@ -159,29 +200,6 @@ const WarehouseList = () => {
     [navigate],
   );
 
- const handleUpdateProduct = () => setIsStockModalOpen(true);
-
-const closeStockModal = () => {
-  if (uploadingStock) return;
-  setIsStockModalOpen(false);
-};
-const handleDownloadTemplate = () => {
-  // call your template download service here
-};
-
-const handleUploadStock = async (file) => {
-  setUploadingStock(true);
-  try {
-    // await uploadStockFile(file);  // your API call
-    setIsStockModalOpen(false);
-    loadWarehouses();
-    dispatch(fetchWarehouseKpi());
-  } catch (err) {
-    console.error("Failed to upload stock:", err);
-  } finally {
-    setUploadingStock(false);
-  }
-};
   const handleSaveWarehouse = async (formData) => {
     try {
       await dispatch(addWarehouse(buildWarehousePayload(formData))).unwrap();
@@ -200,31 +218,62 @@ const handleUploadStock = async (file) => {
     }
   };
 
-  const handleExport = async () => {
-    if (exporting) return;
-    setExporting(true);
+  /* ---------------- Stock upload ---------------- */
+
+  const openStockModal = () => {
+    dispatch(clearUploadState());
+    dispatch(clearTemplateError());
+    setSuccessMessage("");
+    setIsStockModalOpen(true);
+  };
+
+  const closeStockModal = () => {
+    if (uploading) return;
+    setIsStockModalOpen(false);
+    dispatch(clearUploadState());
+    dispatch(clearTemplateError());
+  };
+
+  const handleDownloadTemplate = () => {
+    if (templateDownloading) return;
+    dispatch(clearTemplateError());
+    dispatch(downloadStockTemplate());
+  };
+
+  const handleUploadStock = async (file) => {
     try {
-      const blob = await exportWarehouses({
+      const result = await dispatch(uploadWarehouseStock({ file })).unwrap();
+
+      setIsStockModalOpen(false);
+      setSuccessMessage(
+        (typeof result?.message === "string" && result.message) ||
+          (typeof result?.detail === "string" && result.detail) ||
+          "Stock updated successfully.",
+      );
+
+      // KPI is refreshed inside the thunk; only the list is needed here
+      loadWarehouses();
+    } catch {
+      /* uploadError is stored in Redux and displayed in the modal */
+    }
+  };
+
+  /* ---------------- Export ---------------- */
+
+  const handleExport = () => {
+    if (exporting) return;
+    dispatch(clearExportError());
+    dispatch(
+      exportWarehouses({
         search: debouncedSearch,
         status: status ? status.toLowerCase() : "",
         near_full: nearFull ? "true" : "",
         exportFormat: "csv",
-      });
-
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", "warehouses.csv");
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error("Failed to export warehouses:", err);
-    } finally {
-      setExporting(false);
-    }
+      }),
+    );
   };
+
+  /* ---------------- Table / cards ---------------- */
 
   const warehouseColumns = useMemo(
     () => [
@@ -340,12 +389,27 @@ const handleUploadStock = async (file) => {
         onClick: () => setNearFull((prev) => !prev),
       },
     ],
-    [kpi]
+    [kpi],
   );
 
   const createErrorMessage = useMemo(
     () => formatApiError(createError),
     [createError],
+  );
+
+  const uploadErrorMessage = useMemo(
+    () => (uploadError ? formatApiError(uploadError) : ""),
+    [uploadError],
+  );
+
+  const templateErrorMessage = useMemo(
+    () => (templateError ? formatApiError(templateError) : ""),
+    [templateError],
+  );
+
+  const exportErrorMessage = useMemo(
+    () => (exportError ? formatApiError(exportError) : ""),
+    [exportError],
   );
 
   return (
@@ -380,7 +444,7 @@ const handleUploadStock = async (file) => {
         showDepartment={false}
         showDate={false}
         rightAction={
-          <UpdateButton type="button" onClick={handleUpdateProduct}>
+          <UpdateButton type="button" onClick={openStockModal}>
             <FiEdit size={14} />
             UPDATE PRODUCT
           </UpdateButton>
@@ -400,6 +464,37 @@ const handleUploadStock = async (file) => {
             </button>
           </FilterTag>
         </FilterTagBar>
+      )}
+
+      {successMessage && (
+        <div style={bannerStyle("success")} role="status">
+          <span>{successMessage}</span>
+          <button
+            type="button"
+            style={bannerCloseStyle}
+            onClick={() => {
+              setSuccessMessage("");
+              dispatch(clearUploadState());
+            }}
+            aria-label="Dismiss message"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {exportErrorMessage && (
+        <div style={bannerStyle("error")} role="alert">
+          <span>{exportErrorMessage}</span>
+          <button
+            type="button"
+            style={bannerCloseStyle}
+            onClick={() => dispatch(clearExportError())}
+            aria-label="Dismiss error"
+          >
+            ×
+          </button>
+        </div>
       )}
 
       {error && (
@@ -438,12 +533,14 @@ const handleUploadStock = async (file) => {
       )}
 
       <UploadStockModal
-  show={isStockModalOpen}
-  onClose={closeStockModal}
-  onDownloadTemplate={handleDownloadTemplate}
-  onUpload={handleUploadStock}
-  loading={uploadingStock}
-/>
+        show={isStockModalOpen}
+        onClose={closeStockModal}
+        onDownloadTemplate={handleDownloadTemplate}
+        onUpload={handleUploadStock}
+        loading={uploading}
+        templateLoading={templateDownloading}
+        error={uploadErrorMessage || templateErrorMessage}
+      />
     </PageContainer>
   );
 };

@@ -66,7 +66,7 @@ import AddQuotation from "../Pages/FinanceModule/SALES/Quotations/modal/AddQuota
 import WarehouseList from "../Pages/FinanceModule/PRODUCTS/Warehouse/WarehouseList.jsx";
 import WarehouseDetails from "../Pages/FinanceModule/PRODUCTS/Warehouse/Detailpage/WarehouseDetails.jsx";
 import QuotationsList from "../Pages/FinanceModule/SALES/Quotations/QuotationsList.jsx";
-import ProductFormPage from "../Pages/FinanceModule/PRODUCTS/ProductList/modal/ProductForm.jsx"
+import ProductFormPage from "../Pages/FinanceModule/PRODUCTS/ProductList/modal/ProductFormPage.jsx";
 const FinanceRoutes = () => {
     return (
         <>

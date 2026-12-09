@@ -22,7 +22,9 @@ export default function UploadStockModal({
   onClose,
   onDownloadTemplate,   // () => void
   onUpload,             // (file) => void | Promise
-  loading = false,
+  loading = false,      // upload in progress
+  templateLoading = false, // template download in progress
+  error: serverError = "", // upload / template error message from the API
 }) {
   const inputRef = useRef(null);
   const [file, setFile] = useState(null);
@@ -67,7 +69,7 @@ export default function UploadStockModal({
   };
 
   const handleUpload = async () => {
-    if (!file) return;
+    if (!file || loading) return;
     await onUpload?.(file);
   };
 
@@ -94,8 +96,12 @@ export default function UploadStockModal({
               Fill it in without changing the column names: Product code, Item,
               Warehouse, Batch, Qty.
             </Hint>
-            <OutlineButton type="button" onClick={onDownloadTemplate}>
-              <PiFileXls /> Download template
+            <OutlineButton
+              type="button"
+              onClick={onDownloadTemplate}
+              disabled={templateLoading}
+            >
+              <PiFileXls /> {templateLoading ? "Downloading..." : "Download template"}
             </OutlineButton>
           </SectionBody>
         </Section>
@@ -118,7 +124,12 @@ export default function UploadStockModal({
                 <FileChip>
                   <PiFileXls />
                   <span>{file.name}</span>
-                  <RemoveFile type="button" onClick={() => setFile(null)} aria-label="Remove file">
+                  <RemoveFile
+                    type="button"
+                    onClick={() => setFile(null)}
+                    disabled={loading}
+                    aria-label="Remove file"
+                  >
                     <PiX />
                   </RemoveFile>
                 </FileChip>
@@ -129,7 +140,11 @@ export default function UploadStockModal({
                 </>
               )}
 
-              <OutlineButton type="button" onClick={() => inputRef.current?.click()}>
+              <OutlineButton
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                disabled={loading}
+              >
                 {file ? "Choose another file" : "Choose a file"}
               </OutlineButton>
 
@@ -143,12 +158,19 @@ export default function UploadStockModal({
 
               {error ? <ErrorText>{error}</ErrorText> : <Note>.xlsx or .xls, up to 5 MB</Note>}
             </DropZone>
+
+            {/* Error returned by the server (bad rows, unknown warehouse, etc.) */}
+            {serverError && (
+              <ErrorText role="alert" style={{ marginTop: 12, whiteSpace: "pre-line" }}>
+                {serverError}
+              </ErrorText>
+            )}
           </SectionBody>
         </Section>
 
         {/* ---------- Actions ---------- */}
         <Footer>
-          <OutlineButton type="button" $dark onClick={onClose}>
+          <OutlineButton type="button" $dark onClick={onClose} disabled={loading}>
             Cancel
           </OutlineButton>
           <PrimaryButton type="button" disabled={!file || loading} onClick={handleUpload}>

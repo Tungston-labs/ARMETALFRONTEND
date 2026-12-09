@@ -16,7 +16,9 @@ import {
 import StatsCards from "../../../../../Components/StatsCards/StatsCards";
 import ReusableTable from "../../../../../Components/ReusableTable/ReusableTable";
 import ReusableConfirmModal from "../../../../../Components/modals/ReusableConfirmModal";
+import ReusableFilter from "../../../../../Components/ReusableTable/ReusableFilter";
 import WarehouseModal from "../modal/WarehouseModal";
+import UploadStockModal from "../modal/UploadStockModal";
 
 import useWarehouseDetails from "./useWarehouseDetails";
 import {
@@ -48,7 +50,6 @@ import {
   ContactValue,
   UpdateButton,
 } from "./WarehouseDetails.styles";
-import ReusableFilter from "../../../../../Components/ReusableTable/ReusableFilter";
 
 const errorBoxStyle = {
   padding: 12,
@@ -56,6 +57,29 @@ const errorBoxStyle = {
   background: "#FDEAEA",
   color: "#D64545",
   fontSize: 13,
+};
+
+const successBoxStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  margin: "12px 0",
+  padding: "10px 14px",
+  fontSize: 13,
+  borderRadius: 8,
+  color: "#166534",
+  background: "#f0fdf4",
+  border: "1px solid #bbf7d0",
+};
+
+const bannerCloseStyle = {
+  background: "none",
+  border: "none",
+  cursor: "pointer",
+  fontSize: 16,
+  lineHeight: 1,
+  color: "inherit",
 };
 
 /* Table columns are pure UI config, so they live outside the component */
@@ -94,7 +118,6 @@ const WarehouseDetails = () => {
     warehouse,
     warehouseDetail,
     headerSubtitle,
-    productRows,
     editInitialData,
     detailLoading,
     detailError,
@@ -110,13 +133,23 @@ const WarehouseDetails = () => {
     handleUpdate,
     openDelete,
     closeDelete,
-      handleConfirmDelete,
-      filteredProductRows,
-  search,
-  setSearch,
-  status,
-  setStatus,
-  handleUpdateProduct,
+    handleConfirmDelete,
+    filteredProductRows,
+    search,
+    setSearch,
+    status,
+    setStatus,
+    isStockModalOpen,
+    uploading,
+    templateDownloading,
+    stockErrorMessage,
+    stockRowErrors,
+    successMessage,
+    openStockModal,
+    closeStockModal,
+    handleDownloadTemplate,
+    handleUploadStock,
+    dismissSuccess,
   } = useWarehouseDetails();
 
   /* icons and colours are UI concerns, so the cards are built here */
@@ -226,6 +259,20 @@ const WarehouseDetails = () => {
     <Page>
       {renderHeader(true)}
 
+      {successMessage && (
+        <div style={successBoxStyle} role="status">
+          <span>{successMessage}</span>
+          <button
+            type="button"
+            style={bannerCloseStyle}
+            onClick={dismissSuccess}
+            aria-label="Dismiss message"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {deleteErrorMessage && (
         <div style={{ ...errorBoxStyle, margin: "12px 0" }}>
           {deleteErrorMessage}
@@ -261,34 +308,34 @@ const WarehouseDetails = () => {
           </ContactCard>
         </TopSection>
       </HeaderWrapper>
-<div style={{ marginTop: 16 }}>
-  <ReusableFilter
-    search={search}
-    onSearch={setSearch}
-    searchPlaceholder="Search Product"
-    status={status}
-    statuses={["In Stock", "Low Stock", "Out Of Stock"]}
-    onStatus={setStatus}
-    showSearch
-    showStatus
-    showDepartment={false}
-    showDate={false}
-    rightAction={
-      <UpdateButton type="button" onClick={handleUpdateProduct}>
-        <FiEdit size={14} />
-        UPDATE PRODUCT
-      </UpdateButton>
-    }
-  />
-</div>
+
       <div style={{ marginTop: 16 }}>
-        <ReusableTable
-          columns={PRODUCT_COLUMNS}
-             data={filteredProductRows}
-          loading={detailLoading}
-          emptyMessage="No products in this warehouse."
+        <ReusableFilter
+          search={search}
+          onSearch={setSearch}
+          searchPlaceholder="Search Product"
+          status={status}
+          statuses={["In Stock", "Low Stock", "Out Of Stock"]}
+          onStatus={setStatus}
+          showSearch
+          showStatus
+          showDepartment={false}
+          showDate={false}
+          rightAction={
+            <UpdateButton type="button" onClick={openStockModal}>
+              <FiEdit size={14} />
+              UPDATE PRODUCT
+            </UpdateButton>
+          }
         />
       </div>
+
+      <ReusableTable
+        columns={PRODUCT_COLUMNS}
+        data={filteredProductRows}
+        loading={detailLoading}
+        emptyMessage="No products in this warehouse."
+      />
 
       {isEditOpen && editInitialData && (
         <WarehouseModal
@@ -301,6 +348,17 @@ const WarehouseDetails = () => {
           error={updateErrorMessage}
         />
       )}
+
+      <UploadStockModal
+        show={isStockModalOpen}
+        onClose={closeStockModal}
+        onDownloadTemplate={handleDownloadTemplate}
+        onUpload={handleUploadStock}
+        loading={uploading}
+        templateLoading={templateDownloading}
+        error={stockErrorMessage}
+        rowErrors={stockRowErrors}
+      />
 
       <ReusableConfirmModal
         show={isDeleteOpen}

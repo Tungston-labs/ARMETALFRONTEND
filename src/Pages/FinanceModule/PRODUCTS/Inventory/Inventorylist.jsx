@@ -18,7 +18,7 @@ import {
   deleteInventoryAdjustment,
 } from "../../../../Redux/finance/Product/inventorySlice";
 import { getCategories } from "../../../../Redux/finance/Product/categorySlice.js";
-import { getWarehouses } from "../../../../services/warehouseService";
+import { getWarehouses } from "../../../../services/finance/Product/warehouseService.js";
 import { fetchProducts } from "../../../../services/finance/Product/productServices";
 import { inventoryColumns } from "./inventoryColumns.jsx";
 

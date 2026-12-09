@@ -19,6 +19,10 @@ import {
 // GET ALL CATEGORIES
 // =====================================================
 
+const toList = (p) =>
+  [p, p?.results, p?.data, p?.data?.results, p?.results?.data, p?.data?.data]
+    .find(Array.isArray) || [];
+
 export const getCategories = createAsyncThunk(
   "category/getCategories",
   async (params = {}, thunkAPI) => {
@@ -254,7 +258,7 @@ const categorySlice = createSlice({
 
         const data = action.payload || {};
 
-        state.categories = data.results || [];
+        state.categories = toList(action.payload);
         state.count = data.total_items || 0;
         state.totalPages = data.total_pages || 1;
         state.currentPage = data.current_page || 1;

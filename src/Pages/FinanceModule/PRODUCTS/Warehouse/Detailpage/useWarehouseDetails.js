@@ -7,14 +7,19 @@ import {
     mapWarehouseToForm,
     formatApiError,
 } from "../modal/warehouseMapper";
+import parseUploadError from "./parseUploadError";
 
 import {
     fetchWarehouseById,
     updateWarehouse,
     deleteWarehouse,
+    downloadStockTemplate,
+    uploadWarehouseStock,
     clearWarehouseDetail,
     clearUpdateWarehouseError,
     clearDeleteWarehouseError,
+    clearTemplateError,
+    clearUploadState,
 } from "../../../../../Redux/finance/Product/warehouseSlice";
 
 import {
@@ -32,6 +37,8 @@ export const useWarehouseDetails = () => {
 
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [isStockModalOpen, setIsStockModalOpen] = useState(false);
+    const [successMessage, setSuccessMessage] = useState("");
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("");
     const {
@@ -41,6 +48,10 @@ export const useWarehouseDetails = () => {
         updating,
         updateError,
         deleteError,
+        uploading,
+        uploadError,
+        templateDownloading,
+        templateError,
     } = useSelector((state) => state.warehouse);
 
     /* ---------- fetch + cleanup ---------- */
@@ -51,6 +62,8 @@ export const useWarehouseDetails = () => {
             dispatch(clearWarehouseDetail());
             dispatch(clearUpdateWarehouseError());
             dispatch(clearDeleteWarehouseError());
+            dispatch(clearUploadState());
+            dispatch(clearTemplateError());
         };
     }, [dispatch, id]);
 
@@ -153,11 +166,6 @@ export const useWarehouseDetails = () => {
         });
     }, [productRows, search, status]);
 
-    const handleUpdateProduct = useCallback(() => {
-        // TODO: replace with your real route or modal
-        navigate(`/product/warehouse/${id}/update-products`);
-    }, [navigate, id]);
-
     const editInitialData = useMemo(
         () => (warehouseDetail ? mapWarehouseToForm(warehouseDetail) : undefined),
         [warehouseDetail],
@@ -213,6 +221,65 @@ export const useWarehouseDetails = () => {
         }
     }, [dispatch, id, navigate]);
 
+    /* ---------- stock upload ---------- */
+    const parsedUploadError = useMemo(
+        () => parseUploadError(uploadError),
+        [uploadError],
+    );
+
+    const templateErrorMessage = useMemo(
+        () => (templateError ? formatApiError(templateError) : ""),
+        [templateError],
+    );
+
+    const openStockModal = useCallback(() => {
+        dispatch(clearUploadState());
+        dispatch(clearTemplateError());
+        setSuccessMessage("");
+        setIsStockModalOpen(true);
+    }, [dispatch]);
+
+    const closeStockModal = useCallback(() => {
+        if (uploading) return;
+        setIsStockModalOpen(false);
+        dispatch(clearUploadState());
+        dispatch(clearTemplateError());
+    }, [dispatch, uploading]);
+
+    const handleDownloadTemplate = useCallback(() => {
+        if (templateDownloading) return;
+        dispatch(clearTemplateError());
+        dispatch(downloadStockTemplate());
+    }, [dispatch, templateDownloading]);
+
+    const handleUploadStock = useCallback(
+        async (file) => {
+            try {
+                const result = await dispatch(
+                    uploadWarehouseStock({ file }),
+                ).unwrap();
+
+                setIsStockModalOpen(false);
+                setSuccessMessage(
+                    (typeof result?.message === "string" && result.message) ||
+                        (typeof result?.detail === "string" && result.detail) ||
+                        "Stock updated successfully.",
+                );
+
+                /* Reload this warehouse so the cards and product table show new stock */
+                dispatch(fetchWarehouseById(id));
+            } catch {
+                /* uploadError is stored in Redux and displayed in the modal */
+            }
+        },
+        [dispatch, id],
+    );
+
+    const dismissSuccess = useCallback(() => {
+        setSuccessMessage("");
+        dispatch(clearUploadState());
+    }, [dispatch]);
+
     return {
         // data
         warehouse,
@@ -247,7 +314,19 @@ export const useWarehouseDetails = () => {
         setSearch,
         status,
         setStatus,
-        handleUpdateProduct,
+
+        // stock upload
+        isStockModalOpen,
+        uploading,
+        templateDownloading,
+        stockErrorMessage: parsedUploadError.message || templateErrorMessage,
+        stockRowErrors: parsedUploadError.rows,
+        successMessage,
+        openStockModal,
+        closeStockModal,
+        handleDownloadTemplate,
+        handleUploadStock,
+        dismissSuccess,
     };
 };
 
