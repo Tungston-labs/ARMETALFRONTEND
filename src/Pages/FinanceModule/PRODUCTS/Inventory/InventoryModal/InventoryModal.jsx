@@ -29,10 +29,11 @@ import {
 const DEFAULT_FORM_DATA = {
   adjustmentNumber: "",
   product: "",
+  warehouse: "",
+  batch: "",
   adjustmentType: "Reduce Stock",
   reason: "Damaged Goods",
   adjustmentDate: "",
-  warehouse: "",
   currentStock: "",
   adjustmentQuantity: "",
   adjustedStock: "",
@@ -68,23 +69,27 @@ const calculateAdjustedStock = (
   return adjustmentType === "Add Stock" ? current + quantity : current - quantity;
 };
 
+/* Batch shape from the API: { id, batch_number, warehouse, current_stock, ... } */
+const batchId = (b) => b.id ?? b.value;
+const batchLabel = (b) => b.batch_number ?? b.batchNumber ?? b.label;
+const batchWarehouse = (b) => b.warehouse?.id ?? b.warehouse;
+const batchStock = (b) =>
+  b.current_stock ?? b.currentStock ?? b.current_quantity ?? 0;
+
+const sameId = (a, b) => String(a) === String(b);
+
 /* =======================================================
    VALIDATION (single source of truth)
 ======================================================= */
 
-const validateForm = (data) => {
+const validateForm = (data, { batchRequired }) => {
   const errors = {};
 
-  if (!data.product) {
-    errors.product = "Product is required";
-  }
-
+  if (!data.product) errors.product = "Product is required";
+  if (!data.warehouse) errors.warehouse = "Warehouse is required";
+  if (batchRequired && !data.batch) errors.batch = "Batch is required";
   if (!data.adjustmentType) {
     errors.adjustmentType = "Adjustment type is required";
-  }
-
-  if (!data.warehouse) {
-    errors.warehouse = "Warehouse is required";
   }
 
   const current = Number(data.currentStock);
@@ -103,7 +108,7 @@ const validateForm = (data) => {
   }
 
   if (data.currentStock === "" || !Number.isFinite(current) || current < 0) {
-    errors.currentStock = "Enter a valid current stock";
+    errors.currentStock = "Select a batch to load the current stock";
   }
 
   return errors;
@@ -121,7 +126,7 @@ const StockAdjustmentModal = ({
   isEdit = false,
   submitting = false,
   warehouses = [],
-  products = [],
+  products = [], // each product should carry its `batches` array
 }) => {
   const [formData, setFormData] = useState({
     ...DEFAULT_FORM_DATA,
@@ -130,8 +135,6 @@ const StockAdjustmentModal = ({
 
   const [errors, setErrors] = useState({});
 
-  /* Reset form + errors when the modal opens or a different record is edited.
-     Keyed on initialData?.id so an inline object prop doesn't wipe user input. */
   useEffect(() => {
     if (!isOpen) return;
 
@@ -144,24 +147,45 @@ const StockAdjustmentModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialData?.id]);
 
-  /* Close with Escape */
   useEffect(() => {
     if (!isOpen) return undefined;
 
     const handleEscape = (event) => {
-      if (event.key === "Escape" && !submitting) {
-        onClose();
-      }
+      if (event.key === "Escape" && !submitting) onClose();
     };
 
     document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("keydown", handleEscape);
-    };
+    return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose, submitting]);
 
-  /* Input changes */
+  /* ---------- dependent options ---------- */
+
+  const selectedProduct = products.find((p) =>
+    sameId(p.id ?? p.value, formData.product),
+  );
+
+  const productBatches = selectedProduct?.batches || [];
+
+  /* Warehouses that hold this product (all warehouses if it has no batches) */
+  const warehouseOptions = selectedProduct && productBatches.length
+    ? warehouses.filter((w) =>
+        productBatches.some((b) =>
+          sameId(batchWarehouse(b), w.id ?? w.value),
+        ),
+      )
+    : warehouses;
+
+  /* Batches of this product in the chosen warehouse */
+  const batchOptions = productBatches.filter((b) =>
+    sameId(batchWarehouse(b), formData.warehouse),
+  );
+
+  const batchRequired = productBatches.length > 0;
+
+  const unit = selectedProduct?.unit || "PCS";
+
+  /* ---------- handlers ---------- */
+
   const handleChange = (event) => {
     const { name, value } = event.target;
 
@@ -169,24 +193,24 @@ const StockAdjustmentModal = ({
       const updated = { ...previous, [name]: value };
 
       if (name === "product") {
-        const selected = products.find(
-          (p) => String(p.id ?? p.value) === String(value),
-        );
-
-        updated.currentStock = selected
-          ? Number(selected.currentStock) || 0
-          : "";
-
+        // a new product invalidates everything below it
+        updated.warehouse = "";
+        updated.batch = "";
+        updated.currentStock = "";
+        updated.adjustedStock = "";
+      } else if (name === "warehouse") {
+        updated.batch = "";
+        updated.currentStock = "";
+        updated.adjustedStock = "";
+      } else if (name === "batch") {
+        const selected = productBatches.find((b) => sameId(batchId(b), value));
+        updated.currentStock = selected ? Number(batchStock(selected)) || 0 : "";
         updated.adjustedStock = calculateAdjustedStock(
           updated.currentStock,
-          previous.adjustmentQuantity,
-          previous.adjustmentType,
+          updated.adjustmentQuantity,
+          updated.adjustmentType,
         );
-      } else if (
-        name === "currentStock" ||
-        name === "adjustmentQuantity" ||
-        name === "adjustmentType"
-      ) {
+      } else if (name === "adjustmentQuantity" || name === "adjustmentType") {
         updated.adjustedStock = calculateAdjustedStock(
           updated.currentStock,
           updated.adjustmentQuantity,
@@ -197,15 +221,23 @@ const StockAdjustmentModal = ({
       return updated;
     });
 
-    /* Clear this field's error. Also clear the quantity error when
-       fields it depends on change ("exceeds current stock" rule). */
     setErrors((previous) => {
-      if (!previous[name] && !previous.adjustmentQuantity) return previous;
-
       const next = { ...previous };
       delete next[name];
 
-      if (["currentStock", "adjustmentType", "product"].includes(name)) {
+      if (name === "product") {
+        delete next.warehouse;
+        delete next.batch;
+        delete next.currentStock;
+        delete next.adjustmentQuantity;
+      } else if (name === "warehouse") {
+        delete next.batch;
+        delete next.currentStock;
+        delete next.adjustmentQuantity;
+      } else if (name === "batch") {
+        delete next.currentStock;
+        delete next.adjustmentQuantity;
+      } else if (name === "adjustmentType") {
         delete next.adjustmentQuantity;
       }
 
@@ -213,23 +245,17 @@ const StockAdjustmentModal = ({
     });
   };
 
-  /* Attachment */
   const handleFileChange = (event) => {
     const file = event.target.files?.[0] || null;
-
-    setFormData((previous) => ({
-      ...previous,
-      attachment: file,
-    }));
+    setFormData((previous) => ({ ...previous, attachment: file }));
   };
 
-  /* Submit */
   const handleSubmit = (event) => {
     event.preventDefault();
 
     if (!onSubmit || submitting) return;
 
-    const validationErrors = validateForm(formData);
+    const validationErrors = validateForm(formData, { batchRequired });
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -239,23 +265,11 @@ const StockAdjustmentModal = ({
     onSubmit(formData);
   };
 
-  /* Close on overlay click */
   const handleOverlayClick = (event) => {
-    if (event.target === event.currentTarget && !submitting) {
-      onClose();
-    }
+    if (event.target === event.currentTarget && !submitting) onClose();
   };
 
-  /* Unit of the selected product */
-  const selectedProduct = products.find(
-    (p) => String(p.id ?? p.value) === String(formData.product),
-  );
-
-  const unit = selectedProduct?.unit || "PCS";
-
-  if (!isOpen) {
-    return null;
-  }
+  if (!isOpen) return null;
 
   return (
     <Overlay onClick={handleOverlayClick}>
@@ -268,14 +282,14 @@ const StockAdjustmentModal = ({
           <Title id="stock-adjustment-modal-title">Stock Adjustment</Title>
 
           <Description>
-            Adjust the available stock quantity for a product in a specific
-            warehouse.
+            Adjust the available stock quantity for a product batch in a
+            specific warehouse.
           </Description>
         </Header>
 
         <Form onSubmit={handleSubmit} noValidate>
           <FormGrid>
-            {/* PRODUCT * */}
+            {/* 1. PRODUCT * */}
             <Field>
               <Label htmlFor="product">
                 PRODUCT<RequiredStar>*</RequiredStar>
@@ -291,69 +305,127 @@ const StockAdjustmentModal = ({
               >
                 <option value="">Select</option>
 
-                {products.length > 0 ? (
-                  products.map((product) => (
-                    <option
-                      key={product.id ?? product.value}
-                      value={product.id ?? product.value}
-                    >
-                      {product.name ?? product.label}
-                    </option>
-                  ))
-                ) : (
-                  <>
-                    <option value="Fiber Cable">Fiber Cable</option>
-                    <option value="Steel Cable">Steel Cable</option>
-                    <option value="Copper Wire">Copper Wire</option>
-                  </>
-                )}
+                {products.map((product) => (
+                  <option
+                    key={product.id ?? product.value}
+                    value={product.id ?? product.value}
+                  >
+                    {product.name ?? product.label}
+                  </option>
+                ))}
               </Select>
 
               {errors.product && <ErrorText>{errors.product}</ErrorText>}
             </Field>
 
-            {/* ADJUSTMENT TYPE * */}
+            {/* 2. WAREHOUSE * */}
             <Field>
-              <Label htmlFor="adjustmentType">
-                ADJUSTMENT TYPE<RequiredStar>*</RequiredStar>
+              <Label htmlFor="warehouse">
+                WAREHOUSE<RequiredStar>*</RequiredStar>
               </Label>
 
               <Select
-                id="adjustmentType"
-                name="adjustmentType"
-                value={formData.adjustmentType ?? ""}
+                id="warehouse"
+                name="warehouse"
+                value={formData.warehouse ?? ""}
                 onChange={handleChange}
-                disabled={submitting}
-                $hasError={Boolean(errors.adjustmentType)}
+                disabled={submitting || !formData.product}
+                $hasError={Boolean(errors.warehouse)}
               >
-                <option value="">Select</option>
-                <option value="Reduce Stock">Reduce Stock</option>
-                <option value="Add Stock">Add Stock</option>
+                <option value="">
+                  {formData.product ? "Select" : "Select product first"}
+                </option>
+
+                {warehouseOptions.map((warehouse) => (
+                  <option
+                    key={warehouse.id ?? warehouse.value}
+                    value={warehouse.id ?? warehouse.value}
+                  >
+                    {warehouse.name ?? warehouse.label ?? warehouse.warehouse_name}
+                  </option>
+                ))}
               </Select>
 
-              {errors.adjustmentType && (
-                <ErrorText>{errors.adjustmentType}</ErrorText>
-              )}
+              {errors.warehouse && <ErrorText>{errors.warehouse}</ErrorText>}
             </Field>
 
-            {/* REASON */}
+            {/* 3. BATCH * */}
             <Field>
-              <Label htmlFor="reason">REASON</Label>
+              <Label htmlFor="batch">
+                BATCH{batchRequired && <RequiredStar>*</RequiredStar>}
+              </Label>
 
               <Select
-                id="reason"
-                name="reason"
-                value={formData.reason ?? ""}
+                id="batch"
+                name="batch"
+                value={formData.batch ?? ""}
                 onChange={handleChange}
-                disabled={submitting}
+                disabled={submitting || !formData.warehouse}
+                $hasError={Boolean(errors.batch)}
               >
-                <option value="Damaged Goods">Damaged Goods</option>
-                <option value="Expired Goods">Expired Goods</option>
-                <option value="Stock Correction">Stock Correction</option>
-                <option value="Physical Count">Physical Count</option>
-                <option value="Other">Other</option>
+                <option value="">
+                  {formData.warehouse ? "Select batch" : "Select warehouse first"}
+                </option>
+
+                {batchOptions.map((b) => (
+                  <option key={batchId(b)} value={batchId(b)}>
+                    {batchLabel(b)} (Stock: {batchStock(b)})
+                  </option>
+                ))}
               </Select>
+
+              {errors.batch && <ErrorText>{errors.batch}</ErrorText>}
             </Field>
+
+            {/* ADJUSTMENT TYPE * */}
+            <Field>
+  <Label htmlFor="adjustmentType">
+    ADJUSTMENT TYPE<RequiredStar>*</RequiredStar>
+  </Label>
+
+  <Select
+    id="adjustmentType"
+    name="adjustmentType"
+    value={formData.adjustmentType ?? ""}
+    onChange={handleChange}
+    disabled={submitting}
+    $hasError={Boolean(errors.adjustmentType)}
+  >
+    <option value="">Select Adjustment Type</option>
+    <option value="add_stock">Add Stock</option>
+    <option value="reduce_stock">Reduce Stock</option>
+    <option value="remove_stock">Remove Stock</option>
+    <option value="set_exact_quantity">Set Exact Quantity</option>
+    <option value="addition">Addition (+)</option>
+    <option value="subtraction">Subtraction (-)</option>
+  </Select>
+
+  {errors.adjustmentType && (
+    <ErrorText>{errors.adjustmentType}</ErrorText>
+  )}
+</Field>
+
+            {/* REASON */}
+           <Field>
+  <Label htmlFor="reason">REASON</Label>
+
+  <Select
+    id="reason"
+    name="reason"
+    value={formData.reason ?? ""}
+    onChange={handleChange}
+    disabled={submitting}
+  >
+    <option value="">Select Reason</option>
+    <option value="damaged">Damaged / Defective Stock</option>
+    <option value="inventory_count">Inventory Count Reconciliation</option>
+    <option value="theft">Stolen / Lost Items</option>
+    <option value="correction">Data Entry Correction</option>
+    <option value="return">Customer / Supplier Return</option>
+    <option value="New Stock Received">New Stock Received</option>
+    <option value="Other">Other</option>
+  </Select>
+</Field>
 
             {/* ADJUSTMENT DATE */}
             <Field>
@@ -369,44 +441,7 @@ const StockAdjustmentModal = ({
               />
             </Field>
 
-            {/* WAREHOUSE * */}
-            <Field>
-              <Label htmlFor="warehouse">
-                WAREHOUSE<RequiredStar>*</RequiredStar>
-              </Label>
-
-              <Select
-                id="warehouse"
-                name="warehouse"
-                value={formData.warehouse ?? ""}
-                onChange={handleChange}
-                disabled={submitting}
-                $hasError={Boolean(errors.warehouse)}
-              >
-                <option value="">Select</option>
-
-                {warehouses.length > 0 ? (
-                  warehouses.map((warehouse) => (
-                    <option
-                      key={warehouse.id ?? warehouse.value}
-                      value={warehouse.id ?? warehouse.value}
-                    >
-                      {warehouse.name ?? warehouse.label}
-                    </option>
-                  ))
-                ) : (
-                  <>
-                    <option value="Bicycle WH">Bicycle WH</option>
-                    <option value="Main Warehouse">Main Warehouse</option>
-                    <option value="Spare Parts WH">Spare Parts WH</option>
-                  </>
-                )}
-              </Select>
-
-              {errors.warehouse && <ErrorText>{errors.warehouse}</ErrorText>}
-            </Field>
-
-            {/* CURRENT STOCK */}
+            {/* CURRENT STOCK (from the selected batch, read-only) */}
             <Field>
               <Label htmlFor="currentStock">CURRENT STOCK</Label>
 
@@ -415,12 +450,10 @@ const StockAdjustmentModal = ({
                   id="currentStock"
                   name="currentStock"
                   type="number"
-                  min="0"
-                  step="any"
                   value={formData.currentStock ?? ""}
-                  onChange={handleChange}
-                  placeholder="120"
-                  disabled={submitting}
+                  placeholder="Select a batch"
+                  readOnly
+                  disabled
                   $hasError={Boolean(errors.currentStock)}
                 />
 
@@ -500,7 +533,7 @@ const StockAdjustmentModal = ({
             </Field>
 
             {/* ATTACHMENT */}
-            <Field>
+            {/* <Field>
               <Label htmlFor="attachment">ATTACHMENT</Label>
 
               <AttachmentWrapper>
@@ -528,10 +561,9 @@ const StockAdjustmentModal = ({
                   disabled={submitting}
                 />
               </AttachmentWrapper>
-            </Field>
+            </Field> */}
           </FormGrid>
 
-          {/* BUTTONS */}
           <ButtonGroup>
             <CancelButton type="button" onClick={onClose} disabled={submitting}>
               CANCEL

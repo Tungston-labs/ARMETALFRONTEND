@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { getCompanySelf } from "../../../../../Redux/companySlice"
+import { getCompanySelf } from "../../../../../Redux/companySlice";
 import {
   FiChevronDown,
   FiPlus,
@@ -47,7 +47,7 @@ import {
   getSalesOrderById,
   addSalesOrder,
   editSalesOrder,
-    getCustomers,  
+  getCustomers,
   getCompanies,
   getWarehouses,
   getAvailableQuotations,
@@ -67,13 +67,20 @@ import {
   selectSelectedQuotation,
   updateSalesOrderPartial,
 } from "../../../../../Redux/finance/Sales/Salesorderslice";
+
+import {
+  getProducts,
+  selectProducts,
+} from "../../../../../Redux/finance/Product/ProductSlice";
 import { Hourglass } from "lucide-react";
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^[0-9+\-\s()]{7,20}$/;
 
 const defaultItem = () => ({
   id: Date.now(),
   slNo: "01",
+  product: "",
   service: "",
   particular: "",
   qty: "",
@@ -102,11 +109,21 @@ const extractErrorMessage = (err) => {
   if (typeof err === "string") return err;
   if (typeof err?.detail === "string") return err.detail;
   if (typeof err?.message === "string") return err.message;
-  if (Array.isArray(err?.detail) && typeof err.detail[0] === "string") return err.detail[0];
-  if (Array.isArray(err?.order_status) && typeof err.order_status[0] === "string") return err.order_status[0];
+  if (Array.isArray(err?.detail) && typeof err.detail[0] === "string")
+    return err.detail[0];
+  if (
+    Array.isArray(err?.order_status) &&
+    typeof err.order_status[0] === "string"
+  )
+    return err.order_status[0];
   if (err?.non_field_errors) {
-    const msg = Array.isArray(err.non_field_errors) ? err.non_field_errors[0] : String(err.non_field_errors);
-    if (msg.includes("company, quotation must make a unique set") || msg.includes("unique_sales_order_per_quotation")) {
+    const msg = Array.isArray(err.non_field_errors)
+      ? err.non_field_errors[0]
+      : String(err.non_field_errors);
+    if (
+      msg.includes("company, quotation must make a unique set") ||
+      msg.includes("unique_sales_order_per_quotation")
+    ) {
       return "A Sales Order has already been created for this quotation. Each quotation can only be converted into one Sales Order.";
     }
     return msg;
@@ -138,7 +155,7 @@ const mapOrderToFormData = (order) => {
   if (!order) return null;
 
   return {
-     orderNumber:
+    orderNumber:
       order.quote_reference ||
       order.quote_number ||
       order.quotation_number ||
@@ -152,7 +169,7 @@ const mapOrderToFormData = (order) => {
     warehouse: order.warehouse || "",
     orderStatus: (order.order_status || order.status || "").toLowerCase(),
 
-     from: {
+    from: {
       name:
         order?.from?.name ||
         order.company_name ||
@@ -203,6 +220,7 @@ const mapOrderToFormData = (order) => {
         ? order.items.map((item, idx) => ({
             id: item.id ?? Date.now() + idx,
             slNo: String(idx + 1).padStart(2, "0"),
+            product: item.product ?? "",
             service: item.service_name || "",
             particular: item.description || "",
             qty: item.quantity ?? "",
@@ -234,6 +252,8 @@ const AddingOrder = () => {
   const warehouses = useSelector(selectWarehouses) || [];
   const availableQuotations = useSelector(selectAvailableQuotations) || [];
   const selectedQuotation = useSelector(selectSelectedQuotation);
+  const rawProducts = useSelector(selectProducts);
+  const products = Array.isArray(rawProducts) ? rawProducts : [];
 
   const [quotationId, setQuotationId] = useState("");
   const [companyId, setCompanyId] = useState("");
@@ -264,7 +284,6 @@ const AddingOrder = () => {
       delete next[field];
       return next;
     });
-
 
   const handleSaveAsDraft = async () => {
     setSubmitError(null);
@@ -318,6 +337,8 @@ const AddingOrder = () => {
     dispatch(getCompanies());
     dispatch(getCustomers());
     dispatch(getWarehouses());
+    // The product list is paginated, so ask for a large page
+    dispatch(getProducts({ page_size: 1000 }));
 
     if (!isEditMode) {
       dispatch(getAvailableQuotations());
@@ -366,21 +387,19 @@ const AddingOrder = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSalesOrder]);
 
-  // Create mode: a quotation was picked, so fill the form from it
+  // Create mode: fill the "From" block from the logged-in company
   useEffect(() => {
-  dispatch(getCompanySelf());
-}, [dispatch]);
+    if (!company || isEditMode) return;
 
-useEffect(() => {
-  if (!company || isEditMode) return;
+    setFrom({
+      name: company.name || "",
+      address: company.address || "",
+      phone: company.contact_number || "",
+      email: company.email || "",
+    });
+  }, [company, isEditMode]);
 
-  setFrom({
-    name: company.name || "",
-    address: company.address || "",
-    phone: company.contact_number || "",
-    email: company.email || "",
-  });
-}, [company, isEditMode]);
+  // Create mode: a quotation was picked, so fill the form from it
   useEffect(() => {
     if (isEditMode || !selectedQuotation) return;
 
@@ -507,6 +526,12 @@ useEffect(() => {
 
   const handleQuotationChange = (e) => {
     const value = e.target.value;
+
+    // Quotation is optional: going back to "none" clears the stored quotation
+    if (!value) {
+      dispatch(clearSelectedQuotation());
+    }
+
     setQuotationId(value);
     const picked = availableQuotations.find(
       (q) => String(q.id) === String(value)
@@ -515,7 +540,7 @@ useEffect(() => {
       picked?.quote_number ||
         picked?.quotation_number ||
         picked?.number ||
-        "",
+        ""
     );
     if (picked?.customer) {
       const custId = String(picked.customer);
@@ -531,10 +556,7 @@ useEffect(() => {
           matchedCust?.billing_address ||
           matchedCust?.address ||
           prev.address,
-        phone:
-          matchedCust?.phno ||
-          matchedCust?.phone ||
-          prev.phone,
+        phone: matchedCust?.phno || matchedCust?.phone || prev.phone,
         email:
           matchedCust?.financial_email ||
           matchedCust?.email ||
@@ -553,6 +575,7 @@ useEffect(() => {
       {
         id: Date.now(),
         slNo: String(prev.length + 1).padStart(2, "0"),
+        product: "",
         service: "",
         particular: "",
         qty: "",
@@ -581,9 +604,45 @@ useEffect(() => {
           const base = q * r;
           const vatAmt = (base * v) / 100;
           next.vatAmount = vatAmt ? vatAmt.toFixed(2) : "0.00";
-          next.amount = (base + vatAmt) ? (base + vatAmt).toFixed(2) : "0.00";
+          next.amount = base + vatAmt ? (base + vatAmt).toFixed(2) : "0.00";
         }
         return next;
+      })
+    );
+  };
+
+  // Choosing a product from the dropdown fills the row from the product record.
+  // Field names (selling_price, vat_percentage, hs_code, ...) are best guesses:
+  // adjust them to match your product API.
+  const handleProductSelect = (itemId, productId) => {
+    const p = products.find((x) => String(x.id) === String(productId));
+    if (!p) return;
+
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+
+        const qty = item.qty || "1";
+        const rate = String(
+          p.selling_price ?? p.price ?? p.rate ?? item.rate ?? ""
+        );
+        const vat = String(p.vat_percentage ?? p.vat ?? item.vat ?? "");
+
+        const base = (Number(qty) || 0) * (Number(rate) || 0);
+        const vatAmt = (base * (Number(vat) || 0)) / 100;
+
+        return {
+          ...item,
+          product: p.id,
+          service: p.name || p.product_name || "",
+          particular: p.description || item.particular,
+          hsCode: p.hs_code || item.hsCode,
+          qty,
+          rate,
+          vat,
+          vatAmount: vatAmt.toFixed(2),
+          amount: (base + vatAmt).toFixed(2),
+        };
       })
     );
   };
@@ -591,7 +650,8 @@ useEffect(() => {
   const handleCancel = () => navigate("/sales/orders");
 
   const toDecimal = (value) => {
-    if (value === "" || value === null || value === undefined) return undefined;
+    if (value === "" || value === null || value === undefined)
+      return undefined;
     const num = Number(value);
     return Number.isNaN(num) ? undefined : num;
   };
@@ -599,6 +659,7 @@ useEffect(() => {
   const handleDownload = () => {
     // Download order handler
   };
+
   // ============================================================
   // VALIDATION
   // ============================================================
@@ -615,8 +676,7 @@ useEffect(() => {
 
     if (!warehouse) e.warehouse = "Please select a warehouse";
     if (!paymentTerms) e.paymentTerms = "Please select payment terms";
-    if (!billTo.client)
-      e.billTo = "Please select a quotation to choose the client";
+    if (!billTo.client) e.billTo = "Please select a client";
     if (!t(billTo.address)) e.billToAddress = "Address is required";
 
     if (!t(billTo.phone)) e.billToPhone = "Phone number is required";
@@ -690,6 +750,7 @@ useEffect(() => {
     return payload;
   };
 
+  // eslint-disable-next-line no-unused-vars
   const handleSave = () => {
     // In edit mode the validated fields are read-only, so only validate on create.
     if (!isEditMode && !validate()) return;
@@ -741,9 +802,7 @@ useEffect(() => {
   }, [items, summary.discount, summary.roundOff]);
 
   const currency =
-    selectedQuotation?.currency ||
-    selectedSalesOrder?.currency ||
-    "SAR";
+    selectedQuotation?.currency || selectedSalesOrder?.currency || "SAR";
 
   const formatAmount = (val) =>
     Number(val || 0).toLocaleString("en-US", {
@@ -813,6 +872,7 @@ useEffect(() => {
 
       <OrderForm>
         <FormGrid>
+          {/* QUOTE REFERENCE: optional */}
           <FormGroup>
             <Label>QUOTE REFERENCE</Label>
             {isEditMode ? (
@@ -820,10 +880,10 @@ useEffect(() => {
             ) : (
               <SelectWrapper>
                 <Select value={quotationId} onChange={handleQuotationChange}>
-                  <option value="" disabled>
+                  <option value="">
                     {availableQuotations.length === 0
                       ? "No converted quotations"
-                      : "Select Quotation"}
+                      : "Select Quotation (optional)"}
                   </option>
                   {availableQuotations.map((q) => (
                     <option key={q.id} value={q.id}>
@@ -905,7 +965,9 @@ useEffect(() => {
                 disabled={isEditMode}
               />
             </CalendarInput>
-            {errors.deliveryDate && <ErrorText>{errors.deliveryDate}</ErrorText>}
+            {errors.deliveryDate && (
+              <ErrorText>{errors.deliveryDate}</ErrorText>
+            )}
           </FormGroup>
 
           <FormGroup>
@@ -933,7 +995,9 @@ useEffect(() => {
               </Select>
               <FiChevronDown />
             </SelectWrapper>
-            {errors.paymentTerms && <ErrorText>{errors.paymentTerms}</ErrorText>}
+            {errors.paymentTerms && (
+              <ErrorText>{errors.paymentTerms}</ErrorText>
+            )}
           </FormGroup>
 
           <FormGroup>
@@ -1050,18 +1114,13 @@ useEffect(() => {
                       found?.billing_address ||
                       found?.address ||
                       billTo.address,
-                    phone:
-                      found?.phno ||
-                      found?.phone ||
-                      billTo.phone,
+                    phone: found?.phno || found?.phone || billTo.phone,
                     email:
                       found?.financial_email ||
                       found?.email ||
                       billTo.email,
                   });
-                  setCustomerName(
-                    found?.customer_name || found?.name || ""
-                  );
+                  setCustomerName(found?.customer_name || found?.name || "");
                   clearError("billTo");
                 }}
                 disabled={isEditMode}
@@ -1101,7 +1160,9 @@ useEffect(() => {
               }}
               readOnly={isEditMode}
             />
-            {errors.billToAddress && <ErrorText>{errors.billToAddress}</ErrorText>}
+            {errors.billToAddress && (
+              <ErrorText>{errors.billToAddress}</ErrorText>
+            )}
           </FormGroup>
 
           <FormGroup>
@@ -1169,15 +1230,36 @@ useEffect(() => {
                 <tr key={item.id}>
                   <td>{item.slNo}</td>
                   <td>
-                    <input
-                      placeholder="App Design"
-                      value={item.service}
-                      onChange={(e) =>
-                        updateItem(item.id, "service", e.target.value)
-                      }
-                      readOnly={isEditMode}
-                    />
+                    {isEditMode ? (
+                      <input value={item.service} readOnly />
+                    ) : (
+                      <select
+                        // style={{ width: "100%", padding: "6px" }}
+                        value={item.product ? String(item.product) : ""}
+                        onChange={(e) =>
+                          handleProductSelect(item.id, e.target.value)
+                        }
+                      >
+                        <option value="" disabled>
+                          Select Product
+                        </option>
+                        {products.map((p) => (
+                          <option key={p.id} value={String(p.id)}>
+                            {p.name || p.product_name || `Product #${p.id}`}
+                          </option>
+                        ))}
+                        {item.product &&
+                          !products.some(
+                            (p) => String(p.id) === String(item.product)
+                          ) && (
+                            <option value={String(item.product)}>
+                              {item.service || `Product #${item.product}`}
+                            </option>
+                          )}
+                      </select>
+                    )}
                   </td>
+
                   <td>
                     <input
                       placeholder="Wireframe Of 15 Pages"
@@ -1269,42 +1351,21 @@ useEffect(() => {
           <PaymentRight>
             <SummaryRow>
               <span>Sub Total</span>
-              <strong>{currency} {formatAmount(totals.subTotal)}</strong>
+              <strong>
+                {currency} {formatAmount(totals.subTotal)}
+              </strong>
             </SummaryRow>
             <SummaryRow>
               <span>Total VAT (15%)</span>
-              <strong>{currency} {formatAmount(totals.totalVat)}</strong>
+              <strong>
+                {currency} {formatAmount(totals.totalVat)}
+              </strong>
             </SummaryRow>
-            {/* <SummaryRow>
-              <span>Discount</span>
-
-              <Input
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Enter discount"
-                value={summary.discount}
-                onChange={(e) =>
-                  setSummary((prev) => ({
-                    ...prev,
-                    discount: e.target.value,
-                  }))
-                }
-                style={{
-                  maxWidth: "150px",
-                  textAlign: "left",
-                  color: "#03AC17",
-                }}
-              />
-            </SummaryRow> */}
-            
-            {/* <SummaryRow>
-              <span>Round Off</span>
-              <strong>{currency} {formatAmount(totals.roundOff)}</strong>
-            </SummaryRow> */}
             <TotalAmount>
               <span>TOTAL AMOUNT</span>
-              <strong>{currency} {formatAmount(totals.total)}</strong>
+              <strong>
+                {currency} {formatAmount(totals.total)}
+              </strong>
             </TotalAmount>
           </PaymentRight>
         </PaymentSection>
@@ -1325,7 +1386,6 @@ useEffect(() => {
           <DownloadButton type="button" onClick={handleDownload}>
             DOWNLOAD
           </DownloadButton>
-
 
           <SendButton
             type="button"

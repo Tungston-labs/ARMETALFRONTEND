@@ -1,17 +1,8 @@
-import {
-    useCallback,
-    useEffect,
-    useState,
-} from "react";
-
-import {
-    useDispatch,
-    useSelector,
-} from "react-redux";
+import { useCallback, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 
 import {
     getProducts,
-
     selectProducts,
     selectProductPagination,
     selectProductLoading,
@@ -23,97 +14,83 @@ const rowsPerPage = 10;
 export const useProductList = () => {
     const dispatch = useDispatch();
 
-    const products =
-        useSelector(selectProducts);
+    const products = useSelector(selectProducts);
+    const pagination = useSelector(selectProductPagination);
+    const loading = useSelector(selectProductLoading);
+    const kpi = useSelector(selectProductKPI);
 
-    const pagination =
-        useSelector(selectProductPagination);
+    const [search, setSearch] = useState("");
+    const [category, setCategory] = useState("");
+    const [status, setStatus] = useState("");
+    const [type, setType] = useState("");
+    const [warehouse, setWarehouse] = useState("");
+    const [batch, setBatch] = useState("");
+    const [currentPage, setCurrentPage] = useState(1);
 
-    const loading =
-        useSelector(selectProductLoading);
+    // Batch numbers seen so far. They accumulate, so picking a batch
+    // (which shrinks the list) doesn't remove the other batch options.
+    const [batchOptions, setBatchOptions] = useState([]);
 
-    const kpi =
-        useSelector(selectProductKPI);
+    useEffect(() => {
+        const found = [];
+        (products || []).forEach((p) =>
+            (p.batches || []).forEach((b) => {
+                if (b.batch_number) found.push(b.batch_number);
+            }),
+        );
+        if (!found.length) return;
 
-    const [search, setSearch] =
-        useState("");
+        setBatchOptions((prev) => {
+            const merged = new Set([...prev.map((o) => o.value), ...found]);
+            if (merged.size === prev.length) return prev;
+            return [...merged].sort().map((n) => ({ label: n, value: n }));
+        });
+    }, [products]);
 
-    const [category, setCategory] =
-        useState("");
+    const loadProducts = useCallback(() => {
+        const params = {
+            page: currentPage,
+            page_size: rowsPerPage,
+        };
 
-    const [status, setStatus] =
-        useState("");
+        if (search.trim()) params.search = search.trim();
+        if (category) params.category = category;
+        if (status) params.status = status.toLowerCase();
+        if (type) params.product_type = type.toLowerCase();
+        if (warehouse) params.warehouse = warehouse;
+        if (batch) params.batch_number = batch;
 
-    const [type, setType] =
-        useState("");
-
-    const [stockStatus, setStockStatus] =
-        useState("");
-
-    const [currentPage, setCurrentPage] =
-        useState(1);
-
- const loadProducts = useCallback(() => {
-    const params = {
-        page: currentPage,
-        page_size: rowsPerPage,
-    };
-
-    if (search.trim()) params.search = search.trim();
-    if (category) params.category = category;
-    if (status) params.status = status.toLowerCase();    
-    if (type) params.product_type = type.toLowerCase();    
-    dispatch(getProducts(params));
-}, [
-    dispatch,
-    currentPage,
-    search,
-    category,
-    status,
-    type,
-    stockStatus,
-]);
+        dispatch(getProducts(params));
+    }, [dispatch, currentPage, search, category, status, type, warehouse, batch]);
 
     useEffect(() => {
         loadProducts();
     }, [loadProducts]);
-    const handleSearch = (value) => {
-        setSearch(value);
+
+    const resetPageAnd = (setter) => (value) => {
+        setter(value);
         setCurrentPage(1);
     };
 
-    const handleCategory = (value) => {
-        setCategory(value);
-        setCurrentPage(1);
-    };
-    const handleStatus = (value) => {
-        setStatus(value);
-        setCurrentPage(1);
-    };
+    const handleSearch = resetPageAnd(setSearch);
+    const handleCategory = resetPageAnd(setCategory);
+    const handleStatus = resetPageAnd(setStatus);
+    const handleType = resetPageAnd(setType);
+    const handleWarehouse = resetPageAnd(setWarehouse);
+    const handleBatch = resetPageAnd(setBatch);
 
-    const handleType = (value) => {
-        setType(value);
-        setCurrentPage(1);
-    };
+    const handlePageChange = (page) => setCurrentPage(page);
 
-    const handleStockStatus = (value) => {
-        setStockStatus(value);
-        setCurrentPage(1);
-    };
-
-    const handlePageChange = (page) => {
-        setCurrentPage(page);
-    };
-
-    const totalPages =
-        pagination?.totalPages || 0;
+    const totalPages = pagination?.totalPages || 0;
 
     return {
         search,
         category,
         status,
         type,
-        stockStatus,
+        warehouse,
+        batch,
+        batchOptions,
         currentPage,
         products,
         paginatedData: products,
@@ -125,7 +102,8 @@ export const useProductList = () => {
         handleCategory,
         handleStatus,
         handleType,
-        handleStockStatus,
+        handleWarehouse,
+        handleBatch,
         handlePageChange,
 
         loadProducts,

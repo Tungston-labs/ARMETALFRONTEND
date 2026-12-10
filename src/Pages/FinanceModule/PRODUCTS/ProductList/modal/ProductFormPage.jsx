@@ -7,6 +7,7 @@ import { buildProductPayload, formatProductError } from "./productFormMapper";
 import {
   addProduct,
   editProduct,
+   updateProductPartial, 
   getProductById,
   clearSelectedProduct,
   clearCreateProductError,
@@ -22,18 +23,13 @@ import {
 import { getCategories } from "../../../../../Redux/finance/Product/categorySlice.js";
 import { fetchWarehouses } from "../../../../../Redux/finance/Product/warehouseSlice";
 
-/*
-  Routes (same component for both):
-    /products/add
-    /products/edit/:id
-*/
 
 const LIST_PATH = "/product/Product-List";
 
 const ProductFormPage = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { id } = useParams(); // present only on /products/edit/:id
+  const { id } = useParams(); 
 
   const isEdit = Boolean(id);
   const mode = isEdit ? "edit" : "add";
@@ -104,20 +100,20 @@ const ProductFormPage = () => {
 
   /* ---------- save ---------- */
 
-  const handleSave = async (formData) => {
-    const productData = buildProductPayload(formData, { isEdit });
+ const handleSave = async (formData) => {
+  const productData = buildProductPayload(formData, { isEdit });
 
-    try {
-      if (isEdit) {
-        await dispatch(editProduct({ id, productData })).unwrap();
-      } else {
-        await dispatch(addProduct(productData)).unwrap();
-      }
-      navigate(LIST_PATH);
-    } catch {
-      /* createError / updateError are in Redux and shown inside the form */
+  try {
+    if (isEdit) {
+      await dispatch(updateProductPartial({ id, productData })).unwrap();
+    } else {
+      await dispatch(addProduct(productData)).unwrap();
     }
-  };
+    navigate(LIST_PATH);
+  } catch {
+    /* createError / updateError are in Redux and shown inside the form */
+  }
+};
 
   /* ---------- edit page states ---------- */
 

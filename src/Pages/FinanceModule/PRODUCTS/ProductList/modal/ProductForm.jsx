@@ -3,7 +3,7 @@ import { PiPlus, PiFloppyDisk, PiCaretDown } from "react-icons/pi";
 import {
   Page, SectionTitle, Card, Grid, Field, Label, Required,
   Input, Select, SelectWrapper, SelectIcon,
-  AddButton, Actions, CancelButton, SaveButton,
+  BatchRow, AddButton, RemoveButton, Actions, CancelButton, SaveButton,
 } from "./Styles";
 import ReusableHeader from "../../../../../Components/ReusableTable/ReusableHeader";
 import { mapProductToForm } from "./productFormMapper";
@@ -25,24 +25,24 @@ const basicFields = [
     options: [],
   },
   { name: "brand", label: "Brand", placeholder: "DBB" },
- {
-  name: "unit",
-  label: "Unit",
-  component: "select",
-  required: true,
-  placeholder: "Select unit",
-  options: [
-    { label: "Piece (PCS)", value: "PCS" },
-    { label: "Box", value: "Box" },
-    { label: "Pack", value: "Pack" },
-    { label: "Month", value: "Month" },
-    { label: "Project", value: "Project" },
-    { label: "Set", value: "Set" },
-    { label: "Kilogram (Kg)", value: "Kg" },
-    { label: "Meter", value: "Meter" },
-    { label: "Other", value: "Other" },
-  ],
-},
+  {
+    name: "unit",
+    label: "Unit",
+    component: "select",
+    required: true,
+    placeholder: "Select unit",
+    options: [
+      { label: "Piece (PCS)", value: "PCS" },
+      { label: "Box", value: "Box" },
+      { label: "Pack", value: "Pack" },
+      { label: "Month", value: "Month" },
+      { label: "Project", value: "Project" },
+      { label: "Set", value: "Set" },
+      { label: "Kilogram (Kg)", value: "Kg" },
+      { label: "Meter", value: "Meter" },
+      { label: "Other", value: "Other" },
+    ],
+  },
   { name: "hsCode", label: "HS Code", placeholder: "65498465" },
   { name: "taxRate", label: "Tax Rate (%)", placeholder: "15 %", required: true },
   {
@@ -62,14 +62,12 @@ const batchFields = [
   },
   { name: "expiry", label: "Expiry (Optional)", type: "date" },
   { name: "openingStock", label: "Opening Stock Quantity", type: "number", min: 0, placeholder: "100", required: true },
-  { name: "currentQuantity", label: "Current Quantity", type: "number", readOnly: true, editOnly: true },
-];
+{ name: "currentQuantity", label: "Current Quantity", type: "number", readOnly: true, editOnly: true },];
 
 /* A service has no batches, just one price row */
 const SERVICE_PRICE_FIELDS = ["costPrice", "sellingPrice"];
 
 /* ------------------------------------------------------------------
-   Initial values are built from the configs
    isNew = true  -> editable row (new batch)
    isNew = false -> existing batch from the server (locked in edit mode)
 ------------------------------------------------------------------- */
@@ -140,14 +138,16 @@ export default function ProductForm({
   const isEdit = mode === "edit";
 
   const [product, setProduct] = useState(initialProduct);
-  const [batches, setBatches] = useState([{ ...emptyBatch }]);
+  // Edit mode starts with no rows; the load effect fills existing batches,
+  // and "Add New" appends editable ones.
+  const [batches, setBatches] = useState(isEdit ? [] : [{ ...emptyBatch }]);
 
   // Edit mode: fill the form from the API product (mapper does the conversion)
   useEffect(() => {
     if (isEdit && initialData) {
       const form = mapProductToForm(initialData);
-      setProduct((p) => ({ ...initialProduct, ...form.product }));
-      setBatches(form.batches.length ? form.batches : [{ ...emptyBatch }]);
+      setProduct({ ...initialProduct, ...form.product });
+      setBatches(form.batches); // no empty fallback row
     }
   }, [isEdit, initialData]);
 
@@ -191,6 +191,10 @@ export default function ProductForm({
   // Product edit mode only
   const addBatch = () => setBatches((list) => [...list, { ...emptyBatch }]);
 
+  // Only unsaved (new) rows can be removed
+  const removeBatch = (index) =>
+    setBatches((list) => list.filter((_, i) => i !== index));
+
   const handleSubmit = (e) => {
     e.preventDefault();
 
@@ -208,9 +212,8 @@ export default function ProductForm({
     onSave?.({ ...product, batches: batchesToSend });
   };
 
-  // Product: only the first row shows in add mode, service: only one row
+  // Service: only one row
   const visibleBatches = isService ? batches.slice(0, 1) : batches;
-  const batchCols = isService ? 4 : batchFieldList.length;
 
   return (
     <Page onSubmit={handleSubmit}>
@@ -241,25 +244,40 @@ export default function ProductForm({
       {/* ---------- Batch / price information ---------- */}
       <SectionTitle>{isService ? "Price Information" : "Batch Information"}</SectionTitle>
       <Card>
-        {visibleBatches.map((batch, i) => (
-          <Grid key={i} $cols={batchCols} $gap="14px 16px" style={{ marginBottom: 14 }}>
-            {batchFieldList.map((field) => {
-              const readOnlyField = field.readOnly;
-              return (
-                <FormField
-                  key={field.name}
-                  id={`${field.name}-${i}`}
-                  field={field}
-                  value={batch[field.name]}
-                  onChange={(e) => handleBatchChange(i, e)}
-                  /* existing batches are locked; current quantity is never editable */
-                  disabled={!batch.isNew || readOnlyField}
-                  small
-                />
-              );
-            })}
-          </Grid>
-        ))}
+        {visibleBatches.map((batch, i) => {
+          // current quantity is meaningless for a batch that doesn't exist yet
+          const rowFields = batchFieldList.filter(
+            (f) => !(f.name === "currentQuantity" && batch.isNew),
+          );
+          const cols = isService ? 4 : rowFields.length;
+
+         return (
+  <BatchRow key={i}>
+    <Grid $cols={cols} $gap="14px 16px">
+      {rowFields.map((field) => (
+        <FormField
+          key={field.name}
+          id={`${field.name}-${i}`}
+          field={field}
+          value={batch[field.name]}
+          onChange={(e) => handleBatchChange(i, e)}
+          disabled={!batch.isNew || field.readOnly}
+          small
+        />
+      ))}
+    </Grid>
+
+    {isEdit && !isService && batch.isNew && (
+      <div style={{ marginTop: 8, textAlign: "right" }}>
+        <RemoveButton type="button" onClick={() => removeBatch(i)}>
+          Remove
+        </RemoveButton>
+      </div>
+    )}
+  </BatchRow>
+);
+         
+        })}
 
         {/* "Add New" only for products being edited; adding allows a single batch */}
         {isEdit && !isService && (

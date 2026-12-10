@@ -132,17 +132,17 @@ export const Td = styled.td`
 
   border-bottom: 1px solid ${colors.border};
   text-align: left;
-  white-space: nowrap;
 
   font-size: 14px;
   color: ${colors.text};
-
   font-weight: 400;
 
+  /* show the standard width, cut the rest with "..." */
+  max-width: ${({ $maxWidth }) => $maxWidth || "220px"};
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 `;
-
 /* =========================================================
    EMPTY STATE
 ========================================================= */

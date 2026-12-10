@@ -9,7 +9,7 @@ import {
     LuPackageX,
     LuWalletMinimal,
 } from "react-icons/lu";
-
+import { fetchWarehouses } from "../../../../Redux/finance/Product/warehouseSlice";
 import { getProductColumns } from "./columns.jsx";
 import ReusableHeader from "../../../../Components/ReusableTable/ReusableHeader";
 import ReusableFilter from "../../../../Components/ReusableTable/ReusableFilter";
@@ -37,8 +37,6 @@ const ProductList = () => {
     const categoryOptions = useSelector(
         (state) => state.category?.categories || []
     );
-
-    // categories are only needed for the filter dropdown now
     useEffect(() => {
         dispatch(
             getCategories({
@@ -47,13 +45,24 @@ const ProductList = () => {
             })
         );
     }, [dispatch]);
+    const warehouseOptions = useSelector(
+        (state) => state.warehouse?.warehouses || [],
+    );
+
+    useEffect(() => {
+        dispatch(fetchWarehouses({ page: 1, page_size: 100, status: "active" }));
+    }, [dispatch]);
+    // categories are only needed for the filter dropdown now
+
 
     const {
         search,
         category,
         status,
         type,
-        stockStatus,
+        warehouse,
+        batch,
+        batchOptions,
         currentPage,
         paginatedData,
         totalPages,
@@ -63,7 +72,8 @@ const ProductList = () => {
         handleCategory,
         handleStatus,
         handleType,
-        handleStockStatus,
+        handleWarehouse,
+        handleBatch,
         handlePageChange,
         loadProducts,
     } = useProductList();
@@ -119,20 +129,20 @@ const ProductList = () => {
             backgroundColor: "#E8F1FF",
             iconColor: "#2563EB",
         },
-        {
-            title: "Active Products",
-            count: kpi?.active_products || 0,
-            icon: <LuPackageCheck />,
-            backgroundColor: "#E8F8EF",
-            iconColor: "#16A34A",
-        },
-        {
-            title: "Inactive Products",
-            count: kpi?.inactive_products || 0,
-            icon: <LuPackageMinus />,
-            backgroundColor: "#FFF4E5",
-            iconColor: "#EA580C",
-        },
+        // {
+        //     title: "Active Products",
+        //     count: kpi?.active_products || 0,
+        //     icon: <LuPackageCheck />,
+        //     backgroundColor: "#E8F8EF",
+        //     iconColor: "#16A34A",
+        // },
+        // {
+        //     title: "Inactive Products",
+        //     count: kpi?.inactive_products || 0,
+        //     icon: <LuPackageMinus />,
+        //     backgroundColor: "#FFF4E5",
+        //     iconColor: "#EA580C",
+        // },
         {
             title: "Out of Stock",
             count: kpi?.out_of_stock || 0,
@@ -166,12 +176,6 @@ const ProductList = () => {
                     onSearch={handleSearch}
                     searchPlaceholder="Search Product/Service"
                     showSearch
-
-                    status={status}
-                    statuses={["Active", "Inactive"]}
-                    onStatus={handleStatus}
-                    showStatus
-
                     filters={[
                         {
                             key: "category",
@@ -187,19 +191,31 @@ const ProductList = () => {
                             key: "type",
                             value: type,
                             onChange: handleType,
-                            options: ["Product", "Service"],
+                            options: [
+                                { label: "Product", value: "product" },
+                                { label: "Service", value: "service" },
+                            ],
                             placeholder: "All Type",
                         },
                         {
-                            key: "stockStatus",
-                            value: stockStatus,
-                            onChange: handleStockStatus,
-                            options: ["In Stock", "Low Stock", "Out of Stock"],
-                            placeholder: "Stock Status",
+                            key: "warehouse",
+                            value: warehouse,
+                            onChange: handleWarehouse,
+                            options: warehouseOptions.map((w) => ({
+                                label: w.warehouse_name || w.code,
+                                value: w.id,
+                            })),
+                            placeholder: "All Warehouse",
+                        },
+                        {
+                            key: "batch",
+                            value: batch,
+                            onChange: handleBatch,
+                            options: batchOptions,
+                            placeholder: "All Batch",
                         },
                     ]}
                 />
-
                 <ReusableTable
                     columns={columns}
                     data={paginatedData}

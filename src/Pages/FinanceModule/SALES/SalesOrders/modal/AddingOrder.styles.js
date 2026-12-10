@@ -262,20 +262,33 @@ text-align: center;
 
     td {
         height: 48px;
-
         padding: 5px 8px;
-
         border-bottom: 1px solid #eeeeee;
-
         color: #555555;
-
         font-family: "Poppins", sans-serif;
         font-size: 11px;
-
         vertical-align: middle;
         
     }
 
+   select {
+    width: 100%;
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid #e3e5e8;
+    border-radius: 3px;
+    background: #ffffff;
+    color: #4b5563;
+    font-family: "Poppins", sans-serif;
+    font-size: 11px;
+    outline: none;
+    cursor: pointer;
+
+    &:focus {
+        border-color: #3049a3;
+    }
+}
     tbody tr:last-child td {
         border-bottom: none;
     }

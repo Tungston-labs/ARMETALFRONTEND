@@ -22,12 +22,8 @@ import {
     NoCategory,
 } from "./CategoryModal.styles";
 
-import {
-    FiSave,
-    FiChevronDown,
-} from "react-icons/fi";
+import { FiSave, FiChevronDown } from "react-icons/fi";
 
-const CODE_PATTERN = /^[A-Za-z0-9#-]{2,20}$/;
 const BACKEND_FIELD_MAP = {
     code: "code",
     category_name: "categoryName",
@@ -37,11 +33,21 @@ const BACKEND_FIELD_MAP = {
 };
 
 const EMPTY_FORM = {
-    code: "",
     categoryName: "",
     parentCategory: "",
     categoryType: "",
     status: "",
+};
+
+const errorStyle = { color: "#e53935", fontSize: 12 };
+
+/* "text" | ["text"] | [{...}] -> first readable string */
+const firstMessage = (value) => {
+    if (Array.isArray(value)) return firstMessage(value[0]);
+    if (value && typeof value === "object") {
+        return firstMessage(Object.values(value)[0]);
+    }
+    return value ? String(value) : "";
 };
 
 const CategoryModal = ({
@@ -53,16 +59,11 @@ const CategoryModal = ({
     initialData = null,
     mode = "add",
 }) => {
-
     const isEdit = mode === "edit" && !!initialData;
 
     const [formData, setFormData] = useState(EMPTY_FORM);
-
     const [errors, setErrors] = useState({});
-
-    const [parentSearch, setParentSearch] =
-        useState("");
-
+    const [parentSearch, setParentSearch] = useState("");
     const [showParentDropdown, setShowParentDropdown] = useState(false);
     const [saving, setSaving] = useState(false);
     const [submitError, setSubmitError] = useState(null);
@@ -72,7 +73,6 @@ const CategoryModal = ({
         if (isOpen) {
             if (isEdit) {
                 setFormData({
-                    code: initialData.code ?? "",
                     categoryName: initialData.category_name ?? "",
                     parentCategory:
                         initialData.parent_category ??
@@ -81,10 +81,7 @@ const CategoryModal = ({
                     categoryType: initialData.category_type ?? "",
                     status: initialData.status ?? "",
                 });
-
-                setParentSearch(
-                    initialData.parent_category_name ?? ""
-                );
+                setParentSearch(initialData.parent_category_name ?? "");
             } else {
                 setFormData(EMPTY_FORM);
                 setParentSearch("");
@@ -95,30 +92,23 @@ const CategoryModal = ({
             setSubmitError(null);
         }
     }, [isOpen, isEdit, initialData]);
+
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (
                 comboBoxRef.current &&
-                !comboBoxRef.current.contains(
-                    event.target
-                )
+                !comboBoxRef.current.contains(event.target)
             ) {
                 setShowParentDropdown(false);
             }
         };
 
-        document.addEventListener(
-            "mousedown",
-            handleClickOutside
-        );
-
+        document.addEventListener("mousedown", handleClickOutside);
         return () => {
-            document.removeEventListener(
-                "mousedown",
-                handleClickOutside
-            );
+            document.removeEventListener("mousedown", handleClickOutside);
         };
     }, []);
+
     const clearError = (field) => {
         setErrors((prev) => {
             if (!prev[field]) return prev;
@@ -127,78 +117,47 @@ const CategoryModal = ({
             return next;
         });
     };
+
     const handleChange = (e) => {
         const { name, value } = e.target;
-
-        setFormData((prev) => ({
-            ...prev,
-            [name]: value,
-        }));
-
+        setFormData((prev) => ({ ...prev, [name]: value }));
         clearError(name);
     };
+
     const handleParentSearch = (e) => {
-        const value = e.target.value;
-
-        setParentSearch(value);
-        setFormData((prev) => ({
-            ...prev,
-            parentCategory: "",
-        }));
-
+        setParentSearch(e.target.value);
+        setFormData((prev) => ({ ...prev, parentCategory: "" }));
         clearError("parentCategory");
         setShowParentDropdown(true);
     };
+
     const handleSelectParent = (category) => {
-        setParentSearch(
-            category.category_name
-        );
-
-        setFormData((prev) => ({
-            ...prev,
-            parentCategory: category.id,
-        }));
-
+        setParentSearch(category.category_name);
+        setFormData((prev) => ({ ...prev, parentCategory: category.id }));
         clearError("parentCategory");
         setShowParentDropdown(false);
     };
-    const filteredCategories = parentCategories.filter(
-        (category) =>
-            category.category_name
-                ?.toLowerCase()
-                .includes(
-                    parentSearch.toLowerCase()
-                )
+
+    const filteredCategories = parentCategories.filter((category) =>
+        category.category_name
+            ?.toLowerCase()
+            .includes(parentSearch.toLowerCase()),
     );
+
     const exactMatch = parentCategories.some(
         (category) =>
-            category.category_name
-                ?.toLowerCase() ===
-            parentSearch
-                .trim()
-                .toLowerCase()
+            category.category_name?.toLowerCase() ===
+            parentSearch.trim().toLowerCase(),
     );
+
     const validate = () => {
         const nextErrors = {};
 
-        const code = formData.code.trim();
         const name = formData.categoryName.trim();
 
         const otherCategories = isEdit
             ? categories.filter((c) => c.id !== initialData.id)
             : categories;
-        if (!code) {
-            nextErrors.code = "Category code is required";
-        } else if (!CODE_PATTERN.test(code)) {
-            nextErrors.code =
-                "Code must be 2–20 characters (letters, numbers, # or - only)";
-        } else if (
-            otherCategories.some(
-                (c) => c.code?.toLowerCase() === code.toLowerCase()
-            )
-        ) {
-            nextErrors.code = "This code is already in use";
-        }
 
         // --- NAME ---
         if (!name) {
@@ -208,14 +167,14 @@ const CategoryModal = ({
                 "Category name must be at least 2 characters";
         } else if (
             otherCategories.some(
-                (c) =>
-                    c.category_name?.toLowerCase() ===
-                    name.toLowerCase()
+                (c) => c.category_name?.toLowerCase() === name.toLowerCase(),
             )
         ) {
             nextErrors.categoryName =
                 "A category with this name already exists";
         }
+
+        // --- PARENT ---
         if (parentSearch.trim() && !formData.parentCategory) {
             nextErrors.parentCategory = exactMatch
                 ? "Please select the matching category from the list"
@@ -233,29 +192,21 @@ const CategoryModal = ({
         }
 
         setErrors(nextErrors);
-
         return Object.keys(nextErrors).length === 0;
     };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        if (!validate()) {
-            return;
-        }
-        const categoryData = {
-            code: formData.code.trim(),
+        if (!validate()) return;
 
-            category_name:
-                formData.categoryName.trim(),
-            parent_category:
-                formData.parentCategory || null,
-
-            category_type:
-                formData.categoryType,
-
-            status:
-                formData.status,
-        };
+        // Code is auto-generated by the backend, so it is only sent when editing
+     const categoryData = {
+    category_name: formData.categoryName.trim(),
+    parent_category: formData.parentCategory || null,
+    category_type: formData.categoryType,
+    status: formData.status,
+};
 
         try {
             setSaving(true);
@@ -264,35 +215,35 @@ const CategoryModal = ({
             if (onSave) {
                 await onSave(categoryData);
             }
-
         } catch (err) {
-            const backendFieldErrors = err?.errors;
+            // Works for both a wrapped error ({ errors, message })
+            // and the raw API body from .unwrap() ({ category_name: [...] })
+            const fieldErrors =
+                err?.errors && typeof err.errors === "object"
+                    ? err.errors
+                    : err && typeof err === "object"
+                      ? err
+                      : null;
 
-            if (
-                backendFieldErrors &&
-                typeof backendFieldErrors === "object"
-            ) {
-                setErrors((prev) => {
-                    const mapped = { ...prev };
+            if (fieldErrors) {
+                const mapped = {};
 
-                    Object.entries(backendFieldErrors).forEach(
-                        ([field, messages]) => {
-                            const key =
-                                BACKEND_FIELD_MAP[field] || field;
-
-                            mapped[key] = Array.isArray(messages)
-                                ? messages[0]
-                                : messages;
-                        }
-                    );
-
-                    return mapped;
+                Object.entries(fieldErrors).forEach(([field, messages]) => {
+                    const key = BACKEND_FIELD_MAP[field];
+                    if (key) mapped[key] = firstMessage(messages);
                 });
+
+                if (Object.keys(mapped).length) {
+                    setErrors((prev) => ({ ...prev, ...mapped }));
+                }
             }
 
             setSubmitError(
-                err?.message ||
-                "Something went wrong while saving. Please try again."
+                (typeof err === "string" ? err : "") ||
+                    firstMessage(err?.message) ||
+                    firstMessage(err?.detail) ||
+                    firstMessage(err?.non_field_errors) ||
+                    "Something went wrong while saving. Please try again.",
             );
         } finally {
             setSaving(false);
@@ -317,24 +268,25 @@ const CategoryModal = ({
                 </ModalHeader>
 
                 <form onSubmit={handleSubmit} noValidate>
-
                     <FormRow>
+                        {/* CODE (read-only, generated by the backend) */}
                         <FormGroup>
                             <Label>CODE</Label>
                             <Input
                                 type="text"
-                                value={isEdit ? initialData.code ?? "" : ""}
+                                value={isEdit ? (initialData.code ?? "") : ""}
                                 placeholder="Auto-generated"
                                 disabled
                                 readOnly
                             />
+                            {errors.code && (
+                                <span style={errorStyle}>{errors.code}</span>
+                            )}
                         </FormGroup>
+
+                        {/* NAME */}
                         <FormGroup>
-
-                            <Label>
-                                CATEGORY NAME
-                            </Label>
-
+                            <Label>CATEGORY NAME</Label>
                             <Input
                                 type="text"
                                 name="categoryName"
@@ -343,188 +295,124 @@ const CategoryModal = ({
                                 placeholder="Enter name"
                                 aria-invalid={!!errors.categoryName}
                             />
-
                             {errors.categoryName && (
-                                <span style={{ color: "#e53935", fontSize: 12 }}>
+                                <span style={errorStyle}>
                                     {errors.categoryName}
                                 </span>
                             )}
-
                         </FormGroup>
-                        <FormGroup ref={comboBoxRef}>
 
-                            <Label>
-                                PARENT CATEGORY
-                            </Label>
+                        {/* PARENT */}
+                        <FormGroup ref={comboBoxRef}>
+                            <Label>PARENT CATEGORY</Label>
 
                             <ComboBoxWrapper>
-
                                 <ComboBoxInput
                                     type="text"
                                     value={parentSearch}
-                                    onChange={
-                                        handleParentSearch
-                                    }
-                                    onFocus={() =>
-                                        setShowParentDropdown(
-                                            true
-                                        )
-                                    }
+                                    onChange={handleParentSearch}
+                                    onFocus={() => setShowParentDropdown(true)}
                                     placeholder="Select Parent Category"
                                     aria-invalid={!!errors.parentCategory}
                                 />
 
                                 <FiChevronDown
                                     onClick={() =>
-                                        setShowParentDropdown(
-                                            (prev) =>
-                                                !prev
-                                        )
+                                        setShowParentDropdown((prev) => !prev)
                                     }
                                 />
 
                                 {showParentDropdown && (
                                     <ComboBoxDropdown>
+                                        {filteredCategories.map((category) => (
+                                            <ComboBoxOption
+                                                key={category.id}
+                                                onClick={() =>
+                                                    handleSelectParent(category)
+                                                }
+                                            >
+                                                {category.category_name}
+                                            </ComboBoxOption>
+                                        ))}
 
-                                        {filteredCategories.map(
-                                            (category) => (
-                                                <ComboBoxOption
-                                                    key={
-                                                        category.id
-                                                    }
-                                                    onClick={() =>
-                                                        handleSelectParent(
-                                                            category
-                                                        )
-                                                    }
-                                                >
-                                                    {
-                                                        category.category_name
-                                                    }
-                                                </ComboBoxOption>
-                                            )
-                                        )}
-
-                                        {filteredCategories.length ===
-                                            0 &&
+                                        {filteredCategories.length === 0 &&
                                             parentSearch.trim() && (
                                                 <NoCategory>
                                                     No existing category found
                                                 </NoCategory>
                                             )}
-
                                     </ComboBoxDropdown>
                                 )}
-
                             </ComboBoxWrapper>
 
                             {errors.parentCategory && (
-                                <span style={{ color: "#e53935", fontSize: 12 }}>
+                                <span style={errorStyle}>
                                     {errors.parentCategory}
                                 </span>
                             )}
-
                         </FormGroup>
-                        <FormGroup>
 
-                            <Label>
-                                CATEGORY TYPE
-                            </Label>
+                        {/* TYPE */}
+                        <FormGroup>
+                            <Label>CATEGORY TYPE</Label>
 
                             <SelectWrapper>
-
                                 <Select
                                     name="categoryType"
-                                    value={
-                                        formData.categoryType
-                                    }
+                                    value={formData.categoryType}
                                     onChange={handleChange}
                                     aria-invalid={!!errors.categoryType}
                                 >
-
-                                    <option value="">
-                                        Product/Service
-                                    </option>
-
-                                    <option value="product">
-                                        Product
-                                    </option>
-
-                                    <option value="service">
-                                        Service
-                                    </option>
-
+                                    <option value="">Product/Service</option>
+                                    <option value="product">Product</option>
+                                    <option value="service">Service</option>
                                 </Select>
 
                                 <FiChevronDown />
-
                             </SelectWrapper>
 
                             {errors.categoryType && (
-                                <span style={{ color: "#e53935", fontSize: 12 }}>
+                                <span style={errorStyle}>
                                     {errors.categoryType}
                                 </span>
                             )}
-
                         </FormGroup>
 
                         {/* STATUS */}
-
                         <FormGroup>
-
-                            <Label>
-                                STATUS
-                            </Label>
+                            <Label>STATUS</Label>
 
                             <SelectWrapper>
-
                                 <Select
                                     name="status"
-                                    value={
-                                        formData.status
-                                    }
+                                    value={formData.status}
                                     onChange={handleChange}
                                     aria-invalid={!!errors.status}
                                 >
-
-                                    <option value="">
-                                        Active/Inactive
-                                    </option>
-
-                                    <option value="active">
-                                        Active
-                                    </option>
-
-                                    <option value="inactive">
-                                        Inactive
-                                    </option>
-
+                                    <option value="">Active/Inactive</option>
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
                                 </Select>
 
                                 <FiChevronDown />
-
                             </SelectWrapper>
 
                             {errors.status && (
-                                <span style={{ color: "#e53935", fontSize: 12 }}>
-                                    {errors.status}
-                                </span>
+                                <span style={errorStyle}>{errors.status}</span>
                             )}
-
                         </FormGroup>
-
                     </FormRow>
 
                     {submitError && (
-                        <div style={{ color: "#e53935", fontSize: 13, marginTop: 8 }}>
+                        <div
+                            role="alert"
+                            style={{ color: "#e53935", fontSize: 13, marginTop: 8 }}
+                        >
                             {submitError}
                         </div>
                     )}
 
-                    {/* BUTTONS */}
-
                     <ButtonRow>
-
                         <CancelButton
                             type="button"
                             onClick={onClose}
@@ -533,25 +421,17 @@ const CategoryModal = ({
                             CANCEL
                         </CancelButton>
 
-                        <SaveButton
-                            type="submit"
-                            disabled={saving}
-                        >
+                        <SaveButton type="submit" disabled={saving}>
                             <FiSave />
-
                             {saving
                                 ? "SAVING..."
                                 : isEdit
-                                    ? "UPDATE CATEGORY"
-                                    : "SAVE CATEGORY"}
+                                  ? "UPDATE CATEGORY"
+                                  : "SAVE CATEGORY"}
                         </SaveButton>
-
                     </ButtonRow>
-
                 </form>
-
             </ModalContainer>
-
         </ModalOverlay>
     );
 };

@@ -12,11 +12,27 @@ export const theme = {
   accent: "#F5820D",
 };
 
+/*
+  Breakpoints
+    > 1400px  : full column count ($cols)
+    <= 1400px : at most 4 columns
+    <= 900px  : 2 columns
+    <= 600px  : 1 column (phones)
+*/
+
 export const Page = styled.form`
+  box-sizing: border-box;
+  width: 100%;
   background: ${theme.bg};
-  padding: 8px;
-  color: ${theme.text};
   padding: 20px;
+  color: ${theme.text};
+
+  @media (max-width: 900px) {
+    padding: 16px;
+  }
+  @media (max-width: 600px) {
+    padding: 12px;
+  }
 `;
 
 export const SectionTitle = styled.h3`
@@ -26,21 +42,39 @@ export const SectionTitle = styled.h3`
 `;
 
 export const Card = styled.section`
+  box-sizing: border-box;
   background: ${theme.card};
   padding: 24px 34px 28px;
   margin-bottom: 28px;
+
+  @media (max-width: 900px) {
+    padding: 20px 20px 24px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 600px) {
+    padding: 16px;
+    margin-bottom: 18px;
+  }
 `;
 
 export const Grid = styled.div`
   display: grid;
   grid-template-columns: repeat(${({ $cols }) => $cols || 5}, minmax(0, 1fr));
   gap: ${({ $gap }) => $gap || "20px 16px"};
+  align-items: end; /* inputs line up even when a label wraps to 2 lines */
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1400px) {
+    grid-template-columns: repeat(
+      ${({ $cols }) => Math.min($cols || 5, 4)},
+      minmax(0, 1fr)
+    );
+  }
+  @media (max-width: 900px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   @media (max-width: 600px) {
     grid-template-columns: 1fr;
+    gap: 16px;
   }
 `;
 
@@ -48,17 +82,19 @@ export const Field = styled.div`
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
   grid-column: ${({ $span }) => ($span ? `span ${$span}` : "auto")};
 
-  @media (max-width: 1100px) {
-    grid-column: auto;
+  @media (max-width: 900px) {
+    grid-column: auto; /* a span would break the 1/2-column layouts */
   }
 `;
 
 export const Label = styled.label`
   font-size: ${({ $small }) => ($small ? "12.5px" : "13px")};
+  line-height: 1.3;
   text-transform: uppercase;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* long labels wrap instead of overflowing */
 `;
 
 export const Required = styled.span`
@@ -69,6 +105,7 @@ export const Required = styled.span`
 const controlStyles = `
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   height: 40px;
   padding: 0 12px;
   font-family: inherit;
@@ -89,6 +126,12 @@ const controlStyles = `
     background: ${theme.disabled};
     color: ${theme.muted};
     cursor: not-allowed;
+  }
+
+  /* bigger touch target; 16px stops iOS from zooming on focus */
+  @media (max-width: 600px) {
+    height: 44px;
+    font-size: 16px;
   }
 `;
 
@@ -117,6 +160,16 @@ export const Select = styled.select`
   cursor: pointer;
 `;
 
+/* One batch (or service price) row, with a divider between rows */
+export const BatchRow = styled.div`
+  margin-bottom: 14px;
+
+  & + & {
+    padding-top: 14px;
+    border-top: 1px dashed ${theme.border};
+  }
+`;
+
 export const AddButton = styled.button`
   display: inline-flex;
   align-items: center;
@@ -136,11 +189,25 @@ export const AddButton = styled.button`
 
   &:hover { filter: brightness(0.95); }
   &:focus-visible { outline: 2px solid ${theme.primary}; outline-offset: 2px; }
+
+  @media (max-width: 600px) {
+    height: 36px;
+    font-size: 12px;
+  }
+`;
+
+export const RemoveButton = styled(AddButton)`
+  background: ${theme.required};
 `;
 
 export const Actions = styled.div`
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
+
+  @media (max-width: 600px) {
+    flex-direction: column-reverse; /* Save on top, full width */
+  }
 `;
 
 const Button = styled.button`
@@ -149,6 +216,7 @@ const Button = styled.button`
   justify-content: center;
   gap: 14px;
   height: 40px;
+  padding: 0 16px;
   font-family: inherit;
   font-size: 14px;
   text-transform: uppercase;
@@ -157,10 +225,16 @@ const Button = styled.button`
   transition: filter 0.15s, background 0.15s;
 
   &:focus-visible { outline: 2px solid ${theme.primary}; outline-offset: 2px; }
+  &:disabled { opacity: 0.7; cursor: not-allowed; }
+
+  @media (max-width: 600px) {
+    width: 100%;
+    height: 44px;
+  }
 `;
 
 export const CancelButton = styled(Button)`
-  width: 86px;
+  min-width: 86px;
   color: ${theme.text};
   background: transparent;
   border: 1px solid ${theme.text};
@@ -169,7 +243,7 @@ export const CancelButton = styled(Button)`
 `;
 
 export const SaveButton = styled(Button)`
-  width: 206px;
+  min-width: 206px;
   color: #fff;
   background: ${theme.primary};
   border: 1px solid ${theme.primary};

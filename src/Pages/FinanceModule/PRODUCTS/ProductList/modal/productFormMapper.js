@@ -146,7 +146,7 @@ export const mapProductToForm = (d = {}) => {
     openingStock:
       b.opening_stock_qty ?? b.opening_stock ?? b.openingStock ?? "",
     currentQuantity:
-      b.current_quantity ?? b.quantity ?? b.currentQuantity ?? "",
+    b.current_stock ?? b.current_quantity ?? b.quantity ?? b.currentQuantity ?? "",
     isNew: false,
   }));
 

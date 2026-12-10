@@ -77,6 +77,15 @@ const ReusableTable = ({
     }
   };
 
+const showFullTextOnHover = (event) => {
+  const cell = event.currentTarget;
+
+  if (cell.scrollWidth > cell.clientWidth) {
+    cell.title = cell.innerText;
+  } else {
+    cell.removeAttribute("title");
+  }
+};
   const sortedData = useMemo(() => {
     if (!sortKey) return safeData;
 
@@ -199,15 +208,8 @@ const ReusableTable = ({
                         <Td
                           key={`${rowKey}-${columnKey}`}
                           data-priority={column.priority ?? 1}
-                          style={{
-                            whiteSpace: autoLayout ? "nowrap" : "normal",
-                          }}
-                          title={
-                            typeof column.render === "function" ||
-                            typeof column.cell === "function"
-                              ? undefined
-                              : String(getCellValue(row, column) ?? "")
-                          }
+                          $maxWidth={column.maxWidth}
+                          onMouseEnter={showFullTextOnHover}
                         >
                           {renderCell(column, row, rowIndex)}
                         </Td>
