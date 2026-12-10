@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ClipLoader } from "react-spinners";
+import { FiChevronRight } from "react-icons/fi";
 
 import {
   Container,
@@ -17,6 +18,9 @@ import {
   TotalDebit,
   TotalCredit,
   TotalBalance,
+  ExpandToggle,
+  ExpandedTr,
+  ExpandedTd,
 } from "./ReusableTable.styles";
 
 const getColumnKey = (column, index) =>
@@ -37,15 +41,16 @@ const getCellValue = (row, column) => {
     .reduce((value, key) => value?.[key], row);
 };
 
-const getRowKey = (row, index) =>
-  row?.id ??
-  row?.pk ??
-  row?.uuid ??
-  row?.account_number ??
-  row?.transaction_id ??
-  row?.payment_id ??
-  row?.invoice_id ??
-  `row-${index}`;
+/* Shows the browser tooltip only when the text is actually cut off */
+const showFullTextOnHover = (event) => {
+  const cell = event.currentTarget;
+
+  if (cell.scrollWidth > cell.clientWidth) {
+    cell.title = cell.innerText;
+  } else {
+    cell.removeAttribute("title");
+  }
+};
 
 const ReusableTable = ({
   columns = [],
@@ -57,35 +62,38 @@ const ReusableTable = ({
   totalRow,
   totalRowLabel = "TOTAL",
   autoLayout = false,
+  renderExpandedRow, // (row) => node. Passing it turns on expandable rows
+  canExpand = () => true, // (row) => boolean
 }) => {
   const [sortKey, setSortKey] = useState("");
   const [sortDirection, setSortDirection] = useState("asc");
+  const [expandedKeys, setExpandedKeys] = useState(() => new Set());
+
+  const expandable = typeof renderExpandedRow === "function";
 
   const safeColumns = Array.isArray(columns) ? columns : [];
   const safeData = Array.isArray(data) ? data : [];
+  const totalCols = Math.max(safeColumns.length + (expandable ? 1 : 0), 1);
+
+  const toggleRow = (key) =>
+    setExpandedKeys((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const handleSort = (key) => {
     if (!key) return;
 
     if (sortKey === key) {
-      setSortDirection((previous) =>
-        previous === "asc" ? "desc" : "asc"
-      );
+      setSortDirection((previous) => (previous === "asc" ? "desc" : "asc"));
     } else {
       setSortKey(key);
       setSortDirection("asc");
     }
   };
 
-const showFullTextOnHover = (event) => {
-  const cell = event.currentTarget;
-
-  if (cell.scrollWidth > cell.clientWidth) {
-    cell.title = cell.innerText;
-  } else {
-    cell.removeAttribute("title");
-  }
-};
   const sortedData = useMemo(() => {
     if (!sortKey) return safeData;
 
@@ -113,13 +121,8 @@ const showFullTextOnHover = (event) => {
   }, [safeData, sortKey, sortDirection]);
 
   const renderCell = (column, row, rowIndex) => {
-    if (typeof column.render === "function") {
-      return column.render(row, rowIndex);
-    }
-
-    if (typeof column.cell === "function") {
-      return column.cell(row, rowIndex);
-    }
+    if (typeof column.render === "function") return column.render(row, rowIndex);
+    if (typeof column.cell === "function") return column.cell(row, rowIndex);
 
     const value = getCellValue(row, column);
     return value == null || value === "" ? "—" : String(value);
@@ -130,6 +133,7 @@ const showFullTextOnHover = (event) => {
       <TableScrollContainer>
         <StyledTable $autoLayout={autoLayout}>
           <colgroup>
+            {expandable && <col style={{ width: 48 }} />}
             {safeColumns.map((column, index) => (
               <col
                 key={getColumnKey(column, index)}
@@ -141,10 +145,11 @@ const showFullTextOnHover = (event) => {
 
           <Thead>
             <Tr>
+              {expandable && <Th aria-label="Expand" />}
+
               {safeColumns.map((column, index) => {
                 const accessor = getAccessor(column);
-                const sortable =
-                  column.sortable !== false && Boolean(accessor);
+                const sortable = column.sortable !== false && Boolean(accessor);
 
                 return (
                   <Th
@@ -166,14 +171,10 @@ const showFullTextOnHover = (event) => {
           <Tbody>
             {loading ? (
               <Tr key="table-loading">
-                <Td colSpan={Math.max(safeColumns.length, 1)}>
+                <Td colSpan={totalCols}>
                   <LoadingState>
                     <LoadingContent>
-                      <ClipLoader
-                        size={22}
-                        color="#F78926"
-                        data-testid="clip-loader"
-                      />
+                      <ClipLoader size={22} color="#F78926" data-testid="clip-loader" />
                       <span>{loadingMessage}</span>
                     </LoadingContent>
                   </LoadingState>
@@ -181,7 +182,7 @@ const showFullTextOnHover = (event) => {
               </Tr>
             ) : sortedData.length === 0 ? (
               <Tr key="table-empty">
-                <Td colSpan={Math.max(safeColumns.length, 1)}>
+                <Td colSpan={totalCols}>
                   <EmptyState>{emptyMessage}</EmptyState>
                 </Td>
               </Tr>
@@ -195,27 +196,57 @@ const showFullTextOnHover = (event) => {
                   row.transaction_id ??
                   `row-${rowIndex}`;
 
-                return (
-                  <Tr
-                    key={rowKey}
-                    onClick={() => onRowClick?.(row)}
-                    style={onRowClick ? { cursor: "pointer" } : undefined}
-                  >
-                    {safeColumns.map((column, columnIndex) => {
-                      const columnKey = getColumnKey(column, columnIndex);
+                const isOpen = expandable && expandedKeys.has(rowKey);
 
-                      return (
-                        <Td
-                          key={`${rowKey}-${columnKey}`}
-                          data-priority={column.priority ?? 1}
-                          $maxWidth={column.maxWidth}
-                          onMouseEnter={showFullTextOnHover}
-                        >
-                          {renderCell(column, row, rowIndex)}
+                return (
+                  <React.Fragment key={rowKey}>
+                    <Tr
+                      onClick={() => onRowClick?.(row)}
+                      style={onRowClick ? { cursor: "pointer" } : undefined}
+                    >
+                      {expandable && (
+                        <Td>
+                          {canExpand(row) && (
+                            <ExpandToggle
+                              type="button"
+                              $open={isOpen}
+                              aria-expanded={isOpen}
+                              aria-label={isOpen ? "Hide details" : "Show details"}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleRow(rowKey);
+                              }}
+                            >
+                              <FiChevronRight size={16} />
+                            </ExpandToggle>
+                          )}
                         </Td>
-                      );
-                    })}
-                  </Tr>
+                      )}
+
+                      {safeColumns.map((column, columnIndex) => {
+                        const columnKey = getColumnKey(column, columnIndex);
+
+                        return (
+                          <Td
+                            key={`${rowKey}-${columnKey}`}
+                            data-priority={column.priority ?? 1}
+                            $maxWidth={column.maxWidth}
+                            onMouseEnter={showFullTextOnHover}
+                          >
+                            {renderCell(column, row, rowIndex)}
+                          </Td>
+                        );
+                      })}
+                    </Tr>
+
+                    {isOpen && (
+                      <ExpandedTr>
+                        <ExpandedTd colSpan={totalCols}>
+                          {renderExpandedRow(row, rowIndex)}
+                        </ExpandedTd>
+                      </ExpandedTr>
+                    )}
+                  </React.Fragment>
                 );
               })
             )}
@@ -224,6 +255,7 @@ const showFullTextOnHover = (event) => {
           {totalRow && !loading && (
             <tfoot>
               <TotalRow>
+                {expandable && <Td />}
                 {safeColumns.map((column, index) => {
                   const accessor = column.accessor ?? column.key ?? column.id;
                   const columnKey = getColumnKey(column, index);
@@ -233,13 +265,9 @@ const showFullTextOnHover = (event) => {
 
                   let content = value;
 
-                  if (accessor === "debit") {
-                    content = <TotalDebit>{value}</TotalDebit>;
-                  } else if (accessor === "credit") {
-                    content = <TotalCredit>{value}</TotalCredit>;
-                  } else if (accessor === "balance") {
-                    content = <TotalBalance>{value}</TotalBalance>;
-                  }
+                  if (accessor === "debit") content = <TotalDebit>{value}</TotalDebit>;
+                  else if (accessor === "credit") content = <TotalCredit>{value}</TotalCredit>;
+                  else if (accessor === "balance") content = <TotalBalance>{value}</TotalBalance>;
 
                   return <Td key={`total-${columnKey}`}>{content}</Td>;
                 })}

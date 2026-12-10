@@ -7,10 +7,10 @@ import ReusableHeader from "../../../../Components/ReusableTable/ReusableHeader"
 import { HeaderButton } from "../../../../Components/ReusableTable/ReusableHeader.styles";
 import StatsCards from "../../../../Components/StatsCards/StatsCards";
 import CategoryModal from "./modal/CategoryModal";
-import DeleteConfirmModal from "./modal/DeleteConfirmModal";
 import { getCategoryColumns } from "./columns";
 import { useCategoriesList } from "./useCategoriesList";
 import { PiPackage } from "react-icons/pi";
+import ReusableConfirmModal from "../../../../Components/modals/ReusableConfirmModal";
 
 const CategoriesList = () => {
   const {
@@ -179,20 +179,21 @@ const statsCards = [
         mode={editingCategory ? "edit" : "add"}
       />
 
-      {/* DELETE MODAL */}
-
-      <DeleteConfirmModal
-        isOpen={!!deleteTarget}
-        title="Delete Category"
-        message={
-          deleteTarget
-            ? `Are you sure you want to delete "${deleteTarget.category_name}"? This action cannot be undone.`
-            : ""
-        }
-        loading={deleteLoading}
-        onCancel={handleCancelDelete}
-        onConfirm={handleConfirmDelete}
-      />
+    <ReusableConfirmModal
+  show={!!deleteTarget}
+  title="Delete Category"
+  message={
+    deleteTarget
+      ? `Are you sure you want to delete "${deleteTarget.category_name}"? This action cannot be undone.`
+      : ""
+  }
+  confirmText="Delete"
+  cancelText="Cancel"
+  confirmVariant="danger"
+  loadingText="Deleting..."
+  onClose={handleCancelDelete}
+  onConfirm={handleConfirmDelete}
+/>
     </div>
   );
 };

@@ -1,25 +1,7 @@
-
-/* ------------------------------------------------------------------
-   Product form <-> API mapping
-
-   Form state (ProductForm):
-     { type, name, code, category, brand, unit, hsCode, taxRate,
-       reorderLevel, batches: [{ batchNumber, costPrice, sellingPrice,
-       warehouse, expiry, openingStock, currentQuantity }] }
-
-   API (POST /api/finance/product/):
-     { product_name, product_type, category, brand, unit, hsn_sac_code,
-       reorder_level, tax_type, tax_rate,
-       batches: [{ batch_number, warehouse, cost_price, selling_price,
-                   opening_stock_qty }] }
-   Services have no batches: cost_price / selling_price go on the product.
-------------------------------------------------------------------- */
-
 const isEmpty = (v) => v === null || v === undefined || v === "";
 
 const str = (v) => (isEmpty(v) ? "" : String(v).trim());
 
-/* "15 %" -> "15.00", "1000" -> "1000.00" */
 const toDecimal = (v) => {
   const cleaned = str(v).replace(/%/g, "").trim();
   if (cleaned === "") return "";
@@ -27,21 +9,16 @@ const toDecimal = (v) => {
   return Number.isFinite(n) ? n.toFixed(2) : cleaned;
 };
 
-/* "1" -> 1, "abc" -> "abc" (ids sent as numbers when numeric) */
 const toId = (v) => {
   if (isEmpty(v)) return v;
   const n = Number(v);
   return Number.isInteger(n) ? n : v;
 };
 
-/* Only add keys that actually have a value */
 const setIf = (target, key, value) => {
   if (!isEmpty(value) && value !== "") target[key] = value;
 };
 
-/* ------------------------------------------------------------------
-   Form -> API payload
-------------------------------------------------------------------- */
 export const buildProductPayload = (form, { isEdit = false } = {}) => {
   const isService = form.type === "service";
 
@@ -64,7 +41,6 @@ export const buildProductPayload = (form, { isEdit = false } = {}) => {
 
   const batches = form.batches || [];
 
-  /* Service: one price row, stored on the product itself */
   if (isService) {
     const row = batches[0] || {};
     setIf(payload, "cost_price", toDecimal(row.costPrice));
@@ -72,7 +48,6 @@ export const buildProductPayload = (form, { isEdit = false } = {}) => {
     return payload;
   }
 
-  /* Product: one object per batch */
   const mapped = batches.map((b) => {
     const batch = {
       batch_number: str(b.batchNumber),
@@ -85,7 +60,6 @@ export const buildProductPayload = (form, { isEdit = false } = {}) => {
     return batch;
   });
 
-  /* On edit, only new batches are passed in; skip the key when there are none */
   if (!isEdit || mapped.length > 0) {
     payload.batches = mapped;
   }
@@ -93,9 +67,6 @@ export const buildProductPayload = (form, { isEdit = false } = {}) => {
   return payload;
 };
 
-/* ------------------------------------------------------------------
-   API product -> form state (edit mode)
-------------------------------------------------------------------- */
 const EMPTY_BATCH = {
   batchNumber: "",
   costPrice: "",
@@ -122,7 +93,6 @@ export const mapProductToForm = (d = {}) => {
     reorderLevel: d.reorder_level ?? d.reorderLevel ?? "",
   };
 
-  /* Service: a single editable price row built from the product itself */
   if (type === "service") {
     return {
       product,
@@ -136,7 +106,6 @@ export const mapProductToForm = (d = {}) => {
     };
   }
 
-  /* Product: existing batches are locked (isNew: false) */
   const batches = (d.batches || []).map((b) => ({
     batchNumber: b.batch_number ?? b.batchNumber ?? "",
     costPrice: b.cost_price ?? b.costPrice ?? "",
@@ -153,11 +122,6 @@ export const mapProductToForm = (d = {}) => {
   return { product, batches };
 };
 
-/* ------------------------------------------------------------------
-   API error -> readable text (one issue per line)
-   Handles: "text", { detail }, { field: ["msg"] },
-            { batches: [{ batch_number: ["msg"] }, {}] }
-------------------------------------------------------------------- */
 const prettyKey = (key) => {
   const text = String(key).replace(/_/g, " ").trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -174,7 +138,6 @@ const flatten = (value, label, lines) => {
   if (Array.isArray(value)) {
     value.forEach((item, index) => {
       if (typeof item === "object" && item !== null) {
-        /* array of objects (e.g. batches): label each by position */
         const itemLabel = label ? `${label} ${index + 1}` : `Item ${index + 1}`;
         flatten(item, itemLabel, lines);
       } else {

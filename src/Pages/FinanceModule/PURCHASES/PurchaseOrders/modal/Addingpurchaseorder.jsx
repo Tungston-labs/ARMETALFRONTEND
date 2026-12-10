@@ -2,7 +2,6 @@ import React from "react";
 import styled from "styled-components";
 import { FiChevronDown, FiPlus, FiX } from "react-icons/fi";
 
-// Copy of AddingInvoice.styles.js
 import {
   InvoiceContainer,
   InvoiceForm,
@@ -35,41 +34,6 @@ import useAddingPurchaseOrder, {
 } from "./Useaddingpurchaseorder";
 
 const errorStyle = { borderColor: "#c0392b" };
-
-// Editable amounts in the summary (Discount, Round Off)
-const SummaryInput = styled.input`
-  width: 110px;
-  height: 30px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  text-align: right;
-
-  border: 1px solid #e2e5ea;
-  border-radius: 4px;
-
-  font-family: "Poppins", sans-serif;
-  font-size: 12px;
-  outline: none;
-
-  &:focus {
-    border-color: #3049a3;
-  }
-`;
-
-// Product <select> inside the items table, styled like the table's inputs
-const cellSelectStyle = {
-  width: "100%",
-  height: 32,
-  boxSizing: "border-box",
-  padding: "0 6px",
-  border: "1px solid #e3e5e8",
-  borderRadius: 3,
-  background: "#fff",
-  color: "#4b5563",
-  fontFamily: "Poppins, sans-serif",
-  fontSize: 11,
-  outline: "none",
-};
 
 const ErrorText = ({ children }) =>
   children ? (
@@ -130,17 +94,14 @@ const AddingPurchaseOrder = () => {
     isEdit,
     isLoading,
     vendorOptions,
-    warehouseOptions,
-    productOptions,
     setField,
     handleVendorChange,
     addItem,
     removeItem,
     updateItem,
-    selectProduct,
     handleSave,
     handleCancel,
-        handleDownload,
+    handleDownload,
   } = useAddingPurchaseOrder();
 
   const onSelect = (e) => setField(e.target.name, e.target.value);
@@ -156,6 +117,7 @@ const AddingPurchaseOrder = () => {
 
       {saveError && (
         <div
+          role="alert"
           style={{
             margin: "12px 0 0",
             padding: "10px 14px",
@@ -232,16 +194,6 @@ const AddingPurchaseOrder = () => {
               error={errors.paymentTerm}
             />
 
-            <SelectField
-              label="RECEIVING WAREHOUSE"
-              name="warehouse"
-              value={form.warehouse}
-              onChange={onSelect}
-              options={warehouseOptions}
-              placeholder="Select Warehouse"
-              error={errors.warehouse}
-            />
-
             <FormGroup>
               <Label>CREDIT LIMIT</Label>
               <Input
@@ -251,7 +203,7 @@ const AddingPurchaseOrder = () => {
                 onChange={(e) => setField("creditLimit", e.target.value)}
               />
             </FormGroup>
-<br/>
+
             <FormGroup>
               <Label>FROM</Label>
               <Input
@@ -291,7 +243,7 @@ const AddingPurchaseOrder = () => {
                 onChange={(e) => setField("fromEmail", e.target.value)}
               />
             </FormGroup>
-          
+
             <SelectField
               label="VENDOR NAME"
               name="vendorId"
@@ -366,26 +318,20 @@ const AddingPurchaseOrder = () => {
                   return (
                     <tr key={row.id}>
                       <td>{row.slNo}</td>
+
+                      {/* Typed product name (no product list) */}
                       <td>
-                        <select
+                        <input
+                          placeholder="Product name"
                           value={row.product}
                           onChange={(e) =>
-                            selectProduct(row.id, e.target.value)
+                            updateItem(row.id, "product", e.target.value)
                           }
-                          style={{
-                            ...cellSelectStyle,
-                            ...(rowErrors.product ? errorStyle : {}),
-                          }}
-                        >
-                          <option value="">Select</option>
-                          {productOptions.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
+                          style={rowErrors.product ? errorStyle : undefined}
+                        />
                         <ErrorText>{rowErrors.product}</ErrorText>
                       </td>
+
                       <td>
                         <input
                           placeholder="Description"
@@ -395,6 +341,7 @@ const AddingPurchaseOrder = () => {
                           }
                         />
                       </td>
+
                       <td>
                         <input
                           type="number"
@@ -407,6 +354,7 @@ const AddingPurchaseOrder = () => {
                         />
                         <ErrorText>{rowErrors.qty}</ErrorText>
                       </td>
+
                       <td>
                         <input
                           placeholder="HS code"
@@ -416,6 +364,7 @@ const AddingPurchaseOrder = () => {
                           }
                         />
                       </td>
+
                       <td>
                         <input
                           type="number"
@@ -429,6 +378,7 @@ const AddingPurchaseOrder = () => {
                         />
                         <ErrorText>{rowErrors.rate}</ErrorText>
                       </td>
+
                       <td>
                         <input
                           type="number"
@@ -439,6 +389,7 @@ const AddingPurchaseOrder = () => {
                           }
                         />
                       </td>
+
                       {/* Calculated, so read-only */}
                       <td>
                         <input value={row.vatAmount} readOnly />
@@ -446,6 +397,7 @@ const AddingPurchaseOrder = () => {
                       <td>
                         <input value={row.amount} readOnly />
                       </td>
+
                       <td>
                         <DeleteButton
                           type="button"
@@ -488,29 +440,39 @@ const AddingPurchaseOrder = () => {
             </PaymentRight>
           </PaymentSection>
 
-         <ButtonWrapper>
-            <CancelButton type="button" onClick={handleCancel} disabled={isSaving}>
-    CANCEL
-  </CancelButton>
-  <CancelButton
-    type="button"
-    onClick={() => handleSave("draft")}
-    disabled={isSaving}
-  >
-    SAVE DRAFT
-  </CancelButton>
+          <ButtonWrapper>
+            <CancelButton
+              type="button"
+              onClick={handleCancel}
+              disabled={isSaving}
+            >
+              CANCEL
+            </CancelButton>
 
-  <CancelButton type="button" onClick={handleDownload} disabled={isSaving}>
-    DOWNLOAD
-  </CancelButton>
-    <PreviewButton
-    type="button"
-    onClick={() => handleSave("sent_to_vendor")}
-    disabled={isSaving}
-  >
-    {isSaving ? "SAVING..." : "SEND"}
-  </PreviewButton>
-</ButtonWrapper>
+            <CancelButton
+              type="button"
+              onClick={() => handleSave("draft")}
+              disabled={isSaving}
+            >
+              SAVE DRAFT
+            </CancelButton>
+
+            <CancelButton
+              type="button"
+              onClick={handleDownload}
+              disabled={isSaving}
+            >
+              DOWNLOAD
+            </CancelButton>
+
+            <PreviewButton
+              type="button"
+              onClick={() => handleSave("sent_to_vendor")}
+              disabled={isSaving}
+            >
+              {isSaving ? "SAVING..." : "SEND"}
+            </PreviewButton>
+          </ButtonWrapper>
         </InvoiceForm>
       )}
     </InvoiceContainer>

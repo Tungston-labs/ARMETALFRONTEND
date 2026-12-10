@@ -95,3 +95,38 @@ export const FloatingAction = styled.button`
         display: block;
     }
 `;
+export const ExpandToggle = styled.button`
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border: 1px solid ${colors.border};
+  border-radius: 6px;
+  color: ${colors.text};
+  cursor: pointer;
+
+  &:hover {
+    background: #f5f5f5;
+  }
+
+  svg {
+    transition: transform 0.2s ease;
+    transform: rotate(${({ $open }) => ($open ? "90deg" : "0deg")});
+  }
+`;
+
+export const ExpandedTr = styled.tr`
+  &:hover {
+    background: transparent;
+  }
+`;
+
+export const ExpandedTd = styled.td`
+  padding: 0;
+  background: #fffaf4;
+  border-bottom: 1px solid ${colors.border};
+  white-space: normal;
+`;

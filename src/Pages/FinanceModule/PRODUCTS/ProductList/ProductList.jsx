@@ -17,7 +17,7 @@ import ReusableTable from "../../../../Components/ReusableTable/ReusableTable";
 import ReusablePagination from "../../../../Components/Pagination/ReusablePagination";
 import StatsCards from "../../../../Components/StatsCards/StatsCards.jsx";
 import ReusableConfirmModal from "../../../../Components/modals/ReusableConfirmModal.jsx";
-
+import ProductBatches from "./ProductBatches";
 import {
     removeProduct,
     selectProductDeleteLoading,
@@ -216,12 +216,14 @@ const ProductList = () => {
                         },
                     ]}
                 />
-                <ReusableTable
-                    columns={columns}
-                    data={paginatedData}
-                    loading={loading}
-                    autoLayout
-                />
+              <ReusableTable
+    columns={columns}
+    data={paginatedData}
+    loading={loading}
+    autoLayout
+    renderExpandedRow={(row) => <ProductBatches product={row} />}
+    canExpand={(row) => (row.batches?.length || 0) > 0}
+/>
 
                 <ReusablePagination
                     currentPage={currentPage}

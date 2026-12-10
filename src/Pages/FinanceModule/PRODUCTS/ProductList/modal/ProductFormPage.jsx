@@ -45,13 +45,11 @@ const ProductFormPage = () => {
 
   const categories = useSelector((state) => state.category?.categories);
   const warehouses = useSelector((state) => state.warehouse?.warehouses);
-  /* Ignore a product left in the store from a previous visit */
   const editingProduct =
     isEdit && selectedProduct && String(selectedProduct.id) === String(id)
       ? selectedProduct
       : null;
 
-  /* ---------- load data ---------- */
 
   useEffect(() => {
     dispatch(getCategories({ page: 1, page_size: 100 }));
@@ -111,11 +109,8 @@ const ProductFormPage = () => {
     }
     navigate(LIST_PATH);
   } catch {
-    /* createError / updateError are in Redux and shown inside the form */
   }
 };
-
-  /* ---------- edit page states ---------- */
 
   if (isEdit && !editingProduct) {
     if (detailError && !detailLoading) {

@@ -153,3 +153,11 @@ export const UpdateButton = styled.button`
   &:focus-visible { outline: 2px solid #3350b5; outline-offset: 2px; }
 `;
 
+export const StatusBadge = styled.span`
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: capitalize;
+
+  color: ${({ $status }) =>
+    $status === "active" ? "#018611" : "#DB0F12"};
+`;

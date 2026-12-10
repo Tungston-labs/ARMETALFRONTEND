@@ -36,6 +36,7 @@ import {
   FilterTag,
   FilterTagBar,
   PageContainer,
+  StatusBadge,
   UpdateButton,
 } from "./WarehouseList.styles";
 
@@ -315,29 +316,39 @@ const WarehouseList = () => {
           return text;
         },
       },
-      {
-        accessor: "status",
-        header: "Status",
-        render: (row) => formatStatusLabel(row.status),
-      },
-      {
-        accessor: "action",
-        header: "Action",
-        sortable: false,
-        render: (row) => (
-          <ActionIconButton
-            type="button"
-            title="View Warehouse Details"
-            aria-label={`View ${row.warehouse_name || "warehouse"} details`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleRowClick(row);
-            }}
-          >
-            <FiInfo size={14} />
-          </ActionIconButton>
-        ),
-      },
+
+     {
+  accessor: "status",
+  header: "Status",
+  render: (row) => {
+    const statusValue = String(row.status || "").toLowerCase();
+
+    return (
+      <StatusBadge $status={statusValue}>
+        {formatStatusLabel(row.status)}
+      </StatusBadge>
+    );
+  },
+},
+
+      // {
+      //   accessor: "action",
+      //   header: "Action",
+      //   sortable: false,
+      //   render: (row) => (
+      //     <ActionIconButton
+      //       type="button"
+      //       title="View Warehouse Details"
+      //       aria-label={`View ${row.warehouse_name || "warehouse"} details`}
+      //       onClick={(e) => {
+      //         e.stopPropagation();
+      //         handleRowClick(row);
+      //       }}
+      //     >
+      //       <FiInfo size={14} />
+      //     </ActionIconButton>
+      //   ),
+      // },
     ],
     [handleRowClick, kpi?.currency],
   );

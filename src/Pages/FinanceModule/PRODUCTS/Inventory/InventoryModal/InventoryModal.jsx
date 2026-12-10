@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { FiSave, FiUpload } from "react-icons/fi";
+import { useDispatch, useSelector } from "react-redux";
+import { FiSave } from "react-icons/fi";
+
+import {
+  fetchAdjustmentOptions,
+  clearAdjustmentOptions,
+} from "../../../../../Redux/finance/Product/inventorySlice"; 
 
 import {
   Overlay,
@@ -17,10 +23,6 @@ import {
   Select,
   UnitInput,
   UnitText,
-  AttachmentWrapper,
-  AttachmentInput,
-  UploadLabel,
-  HiddenFileInput,
   ButtonGroup,
   CancelButton,
   SaveButton,
@@ -31,12 +33,10 @@ const DEFAULT_FORM_DATA = {
   product: "",
   warehouse: "",
   batch: "",
-  adjustmentType: "Reduce Stock",
-  reason: "Damaged Goods",
+  adjustmentType: "",
+  reason: "",
   adjustmentDate: "",
-  currentStock: "",
   adjustmentQuantity: "",
-  adjustedStock: "",
   note: "",
   attachment: null,
 };
@@ -45,44 +45,34 @@ const DEFAULT_FORM_DATA = {
    HELPERS
 ======================================================= */
 
-const calculateAdjustedStock = (
-  currentStock,
-  adjustmentQuantity,
-  adjustmentType,
-) => {
-  if (
-    currentStock === "" ||
-    currentStock === null ||
-    adjustmentQuantity === "" ||
-    adjustmentQuantity === null
-  ) {
-    return "";
-  }
+/* Group the backend adjustment types by what they do to the stock */
+const INCREASE_TYPES = ["add_stock", "addition"];
+const DECREASE_TYPES = ["reduce_stock", "remove_stock", "subtraction"];
+const SET_TYPES = ["set_exact_quantity"];
 
-  const current = Number(currentStock);
-  const quantity = Number(adjustmentQuantity);
-
-  if (!Number.isFinite(current) || !Number.isFinite(quantity)) {
-    return "";
-  }
-
-  return adjustmentType === "Add Stock" ? current + quantity : current - quantity;
+const toNumberOrNull = (value) => {
+  if (value === "" || value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 };
 
-/* Batch shape from the API: { id, batch_number, warehouse, current_stock, ... } */
-const batchId = (b) => b.id ?? b.value;
-const batchLabel = (b) => b.batch_number ?? b.batchNumber ?? b.label;
-const batchWarehouse = (b) => b.warehouse?.id ?? b.warehouse;
-const batchStock = (b) =>
-  b.current_stock ?? b.currentStock ?? b.current_quantity ?? 0;
+const calculateAdjustedStock = (current, quantity, type) => {
+  if (current === null || quantity === null) return "";
+
+  if (SET_TYPES.includes(type)) return quantity;
+  if (INCREASE_TYPES.includes(type)) return current + quantity;
+  if (DECREASE_TYPES.includes(type)) return current - quantity;
+
+  return "";
+};
 
 const sameId = (a, b) => String(a) === String(b);
 
 /* =======================================================
-   VALIDATION (single source of truth)
+   VALIDATION
 ======================================================= */
 
-const validateForm = (data, { batchRequired }) => {
+const validateForm = (data, { batchRequired, currentStock }) => {
   const errors = {};
 
   if (!data.product) errors.product = "Product is required";
@@ -92,25 +82,24 @@ const validateForm = (data, { batchRequired }) => {
     errors.adjustmentType = "Adjustment type is required";
   }
 
-  const current = Number(data.currentStock);
-  const quantity = Number(data.adjustmentQuantity);
+  const quantity = toNumberOrNull(data.adjustmentQuantity);
+  const isSet = SET_TYPES.includes(data.adjustmentType);
 
-  if (data.adjustmentQuantity === "" || data.adjustmentQuantity === null) {
+  if (quantity === null) {
     errors.adjustmentQuantity = "Quantity is required";
-  } else if (!Number.isFinite(quantity) || quantity <= 0) {
+  } else if (isSet && quantity < 0) {
+    errors.adjustmentQuantity = "Quantity cannot be negative";
+  } else if (!isSet && quantity <= 0) {
     errors.adjustmentQuantity = "Quantity must be greater than 0";
   } else if (
-    data.adjustmentType === "Reduce Stock" &&
-    Number.isFinite(current) &&
-    quantity > current
+    DECREASE_TYPES.includes(data.adjustmentType) &&
+    currentStock !== null &&
+    quantity > currentStock
   ) {
     errors.adjustmentQuantity = "Quantity cannot exceed current stock";
   }
 
-  if (data.currentStock === "" || !Number.isFinite(current) || current < 0) {
-    errors.currentStock = "Select a batch to load the current stock";
-  }
-
+  // with batches, the stock comes from the chosen batch (already required above)
   return errors;
 };
 
@@ -125,9 +114,14 @@ const StockAdjustmentModal = ({
   initialData,
   isEdit = false,
   submitting = false,
-  warehouses = [],
-  products = [], // each product should carry its `batches` array
+  products = [], // [{ id, name, unit }] (batches are no longer needed)
 }) => {
+  const dispatch = useDispatch();
+
+  const options = useSelector((state) => state.inventory.adjustmentOptions);
+  const optionsLoading = useSelector((state) => state.inventory.optionsLoading);
+  const optionsError = useSelector((state) => state.inventory.optionsError);
+
   const [formData, setFormData] = useState({
     ...DEFAULT_FORM_DATA,
     ...(initialData || {}),
@@ -135,17 +129,17 @@ const StockAdjustmentModal = ({
 
   const [errors, setErrors] = useState({});
 
+  /* ---------- reset when opened ---------- */
+
   useEffect(() => {
     if (!isOpen) return;
 
-    setFormData({
-      ...DEFAULT_FORM_DATA,
-      ...(initialData || {}),
-    });
-
+    setFormData({ ...DEFAULT_FORM_DATA, ...(initialData || {}) });
     setErrors({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialData?.id]);
+
+  /* ---------- Escape closes ---------- */
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -158,31 +152,76 @@ const StockAdjustmentModal = ({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose, submitting]);
 
-  /* ---------- dependent options ---------- */
+  /* ---------- options from the backend ---------- */
+
+  // product chosen -> load its warehouses (clear when closed or no product)
+  useEffect(() => {
+    if (!isOpen || !formData.product) {
+      dispatch(clearAdjustmentOptions());
+      return;
+    }
+
+    dispatch(fetchAdjustmentOptions({ productId: formData.product }));
+  }, [dispatch, isOpen, formData.product]);
+
+  // options in the store belong to the product shown in the form
+  const optionsReady =
+    options.productId !== null && sameId(options.productId, formData.product);
+
+  const warehouseOptions = optionsReady ? options.warehouses : [];
+  const batchRequired = optionsReady && options.batchRequired;
+
+  // warehouse chosen -> load that warehouse's batches
+  useEffect(() => {
+    if (!isOpen || !formData.product || !formData.warehouse) return;
+    if (!batchRequired) return;
+
+    dispatch(
+      fetchAdjustmentOptions({
+        productId: formData.product,
+        warehouse: formData.warehouse,
+      }),
+    );
+  }, [dispatch, isOpen, formData.product, formData.warehouse, batchRequired]);
+
+  // only batches that belong to the chosen warehouse (hides stale ones while loading)
+  const batchOptions = optionsReady
+    ? options.batches.filter((b) =>
+        sameId(b.warehouse?.id ?? b.warehouse, formData.warehouse),
+      )
+    : [];
+
+  // a product without batches has exactly one warehouse: pick it automatically
+  useEffect(() => {
+    if (
+      optionsReady &&
+      !batchRequired &&
+      !formData.warehouse &&
+      warehouseOptions.length === 1
+    ) {
+      setFormData((prev) => ({ ...prev, warehouse: warehouseOptions[0].id }));
+    }
+  }, [optionsReady, batchRequired, formData.warehouse, warehouseOptions]);
+
+  /* ---------- derived stock values ---------- */
 
   const selectedProduct = products.find((p) =>
     sameId(p.id ?? p.value, formData.product),
   );
 
-  const productBatches = selectedProduct?.batches || [];
-
-  /* Warehouses that hold this product (all warehouses if it has no batches) */
-  const warehouseOptions = selectedProduct && productBatches.length
-    ? warehouses.filter((w) =>
-        productBatches.some((b) =>
-          sameId(batchWarehouse(b), w.id ?? w.value),
-        ),
-      )
-    : warehouses;
-
-  /* Batches of this product in the chosen warehouse */
-  const batchOptions = productBatches.filter((b) =>
-    sameId(batchWarehouse(b), formData.warehouse),
-  );
-
-  const batchRequired = productBatches.length > 0;
-
   const unit = selectedProduct?.unit || "PCS";
+
+  const selectedBatch = batchOptions.find((b) => sameId(b.id, formData.batch));
+
+  const currentStock = batchRequired
+    ? toNumberOrNull(selectedBatch?.current_stock)
+    : toNumberOrNull(optionsReady ? options.currentStock : null);
+
+  const adjustedStock = calculateAdjustedStock(
+    currentStock,
+    toNumberOrNull(formData.adjustmentQuantity),
+    formData.adjustmentType,
+  );
 
   /* ---------- handlers ---------- */
 
@@ -192,30 +231,12 @@ const StockAdjustmentModal = ({
     setFormData((previous) => {
       const updated = { ...previous, [name]: value };
 
+      // a new product / warehouse invalidates everything below it
       if (name === "product") {
-        // a new product invalidates everything below it
         updated.warehouse = "";
         updated.batch = "";
-        updated.currentStock = "";
-        updated.adjustedStock = "";
       } else if (name === "warehouse") {
         updated.batch = "";
-        updated.currentStock = "";
-        updated.adjustedStock = "";
-      } else if (name === "batch") {
-        const selected = productBatches.find((b) => sameId(batchId(b), value));
-        updated.currentStock = selected ? Number(batchStock(selected)) || 0 : "";
-        updated.adjustedStock = calculateAdjustedStock(
-          updated.currentStock,
-          updated.adjustmentQuantity,
-          updated.adjustmentType,
-        );
-      } else if (name === "adjustmentQuantity" || name === "adjustmentType") {
-        updated.adjustedStock = calculateAdjustedStock(
-          updated.currentStock,
-          updated.adjustmentQuantity,
-          updated.adjustmentType,
-        );
       }
 
       return updated;
@@ -228,16 +249,11 @@ const StockAdjustmentModal = ({
       if (name === "product") {
         delete next.warehouse;
         delete next.batch;
-        delete next.currentStock;
         delete next.adjustmentQuantity;
       } else if (name === "warehouse") {
         delete next.batch;
-        delete next.currentStock;
         delete next.adjustmentQuantity;
-      } else if (name === "batch") {
-        delete next.currentStock;
-        delete next.adjustmentQuantity;
-      } else if (name === "adjustmentType") {
+      } else if (name === "batch" || name === "adjustmentType") {
         delete next.adjustmentQuantity;
       }
 
@@ -245,24 +261,26 @@ const StockAdjustmentModal = ({
     });
   };
 
-  const handleFileChange = (event) => {
-    const file = event.target.files?.[0] || null;
-    setFormData((previous) => ({ ...previous, attachment: file }));
-  };
-
   const handleSubmit = (event) => {
     event.preventDefault();
 
     if (!onSubmit || submitting) return;
 
-    const validationErrors = validateForm(formData, { batchRequired });
+    const validationErrors = validateForm(formData, {
+      batchRequired,
+      currentStock,
+    });
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
 
-    onSubmit(formData);
+    onSubmit({
+      ...formData,
+      currentStock: currentStock ?? "",
+      adjustedStock,
+    });
   };
 
   const handleOverlayClick = (event) => {
@@ -287,7 +305,7 @@ const StockAdjustmentModal = ({
           </Description>
         </Header>
 
-        <Form onSubmit={handleSubmit} noValidate>
+        <Form onSubmit={handleSubmit} noValidate autoComplete="off">
           <FormGrid>
             {/* 1. PRODUCT * */}
             <Field>
@@ -329,19 +347,21 @@ const StockAdjustmentModal = ({
                 name="warehouse"
                 value={formData.warehouse ?? ""}
                 onChange={handleChange}
-                disabled={submitting || !formData.product}
+                disabled={submitting || !formData.product || !optionsReady}
                 $hasError={Boolean(errors.warehouse)}
               >
                 <option value="">
-                  {formData.product ? "Select" : "Select product first"}
+                  {!formData.product
+                    ? "Select product first"
+                    : !optionsReady && optionsLoading
+                      ? "Loading..."
+                      : "Select warehouse"}
                 </option>
 
-                {warehouseOptions.map((warehouse) => (
-                  <option
-                    key={warehouse.id ?? warehouse.value}
-                    value={warehouse.id ?? warehouse.value}
-                  >
-                    {warehouse.name ?? warehouse.label ?? warehouse.warehouse_name}
+                {warehouseOptions.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.warehouse_name}
+                    {w.code ? ` (${w.code})` : ""}
                   </option>
                 ))}
               </Select>
@@ -349,7 +369,7 @@ const StockAdjustmentModal = ({
               {errors.warehouse && <ErrorText>{errors.warehouse}</ErrorText>}
             </Field>
 
-            {/* 3. BATCH * */}
+            {/* 3. BATCH */}
             <Field>
               <Label htmlFor="batch">
                 BATCH{batchRequired && <RequiredStar>*</RequiredStar>}
@@ -360,16 +380,27 @@ const StockAdjustmentModal = ({
                 name="batch"
                 value={formData.batch ?? ""}
                 onChange={handleChange}
-                disabled={submitting || !formData.warehouse}
+                disabled={
+                  submitting ||
+                  !formData.warehouse ||
+                  !batchRequired ||
+                  optionsLoading
+                }
                 $hasError={Boolean(errors.batch)}
               >
                 <option value="">
-                  {formData.warehouse ? "Select batch" : "Select warehouse first"}
+                  {!formData.warehouse
+                    ? "Select warehouse first"
+                    : !batchRequired
+                      ? "No batches for this product"
+                      : optionsLoading
+                        ? "Loading..."
+                        : "Select batch"}
                 </option>
 
                 {batchOptions.map((b) => (
-                  <option key={batchId(b)} value={batchId(b)}>
-                    {batchLabel(b)} (Stock: {batchStock(b)})
+                  <option key={b.id} value={b.id}>
+                    {b.batch_number} (Stock: {b.current_stock})
                   </option>
                 ))}
               </Select>
@@ -379,53 +410,55 @@ const StockAdjustmentModal = ({
 
             {/* ADJUSTMENT TYPE * */}
             <Field>
-  <Label htmlFor="adjustmentType">
-    ADJUSTMENT TYPE<RequiredStar>*</RequiredStar>
-  </Label>
+              <Label htmlFor="adjustmentType">
+                ADJUSTMENT TYPE<RequiredStar>*</RequiredStar>
+              </Label>
 
-  <Select
-    id="adjustmentType"
-    name="adjustmentType"
-    value={formData.adjustmentType ?? ""}
-    onChange={handleChange}
-    disabled={submitting}
-    $hasError={Boolean(errors.adjustmentType)}
-  >
-    <option value="">Select Adjustment Type</option>
-    <option value="add_stock">Add Stock</option>
-    <option value="reduce_stock">Reduce Stock</option>
-    <option value="remove_stock">Remove Stock</option>
-    <option value="set_exact_quantity">Set Exact Quantity</option>
-    <option value="addition">Addition (+)</option>
-    <option value="subtraction">Subtraction (-)</option>
-  </Select>
+              <Select
+                id="adjustmentType"
+                name="adjustmentType"
+                value={formData.adjustmentType ?? ""}
+                onChange={handleChange}
+                disabled={submitting}
+                $hasError={Boolean(errors.adjustmentType)}
+              >
+                <option value="">Select Adjustment Type</option>
+                <option value="add_stock">Add Stock</option>
+                <option value="reduce_stock">Reduce Stock</option>
+                <option value="remove_stock">Remove Stock</option>
+                <option value="set_exact_quantity">Set Exact Quantity</option>
+                <option value="addition">Addition (+)</option>
+                <option value="subtraction">Subtraction (-)</option>
+              </Select>
 
-  {errors.adjustmentType && (
-    <ErrorText>{errors.adjustmentType}</ErrorText>
-  )}
-</Field>
+              {errors.adjustmentType && (
+                <ErrorText>{errors.adjustmentType}</ErrorText>
+              )}
+            </Field>
 
             {/* REASON */}
-           <Field>
-  <Label htmlFor="reason">REASON</Label>
+            <Field>
+              <Label htmlFor="reason">REASON</Label>
 
-  <Select
-    id="reason"
-    name="reason"
-    value={formData.reason ?? ""}
-    onChange={handleChange}
-    disabled={submitting}
-  >
-    <option value="">Select Reason</option>
-    <option value="damaged">Damaged / Defective Stock</option>
-    <option value="inventory_count">Inventory Count Reconciliation</option>
-    <option value="theft">Stolen / Lost Items</option>
-    <option value="correction">Data Entry Correction</option>
-    <option value="return">Customer / Supplier Return</option>
-    <option value="New Stock Received">New Stock Received</option>
-    <option value="Other">Other</option>
-  </Select>
-</Field>
+              <Select
+                id="reason"
+                name="reason"
+                value={formData.reason ?? ""}
+                onChange={handleChange}
+                disabled={submitting}
+              >
+                <option value="">Select Reason</option>
+                <option value="damaged">Damaged / Defective Stock</option>
+                <option value="inventory_count">
+                  Inventory Count Reconciliation
+                </option>
+                <option value="theft">Stolen / Lost Items</option>
+                <option value="correction">Data Entry Correction</option>
+                <option value="return">Customer / Supplier Return</option>
+                <option value="New Stock Received">New Stock Received</option>
+                <option value="Other">Other</option>
+              </Select>
+            </Field>
 
             {/* ADJUSTMENT DATE */}
             <Field>
@@ -438,10 +471,11 @@ const StockAdjustmentModal = ({
                 value={formData.adjustmentDate ?? ""}
                 onChange={handleChange}
                 disabled={submitting}
+                autoComplete="off"
               />
             </Field>
 
-            {/* CURRENT STOCK (from the selected batch, read-only) */}
+            {/* CURRENT STOCK (read-only, from the batch / product) */}
             <Field>
               <Label htmlFor="currentStock">CURRENT STOCK</Label>
 
@@ -450,19 +484,14 @@ const StockAdjustmentModal = ({
                   id="currentStock"
                   name="currentStock"
                   type="number"
-                  value={formData.currentStock ?? ""}
-                  placeholder="Select a batch"
+                  value={currentStock ?? ""}
+                  placeholder={batchRequired ? "Select a batch" : "-"}
                   readOnly
                   disabled
-                  $hasError={Boolean(errors.currentStock)}
                 />
 
                 <UnitText>{unit}</UnitText>
               </UnitInput>
-
-              {errors.currentStock && (
-                <ErrorText>{errors.currentStock}</ErrorText>
-              )}
             </Field>
 
             {/* ADJUSTMENT QUANTITY * */}
@@ -482,6 +511,7 @@ const StockAdjustmentModal = ({
                   onChange={handleChange}
                   placeholder="05"
                   disabled={submitting}
+                  autoComplete="off"
                   $hasError={Boolean(errors.adjustmentQuantity)}
                 />
 
@@ -502,7 +532,7 @@ const StockAdjustmentModal = ({
                   id="adjustedStock"
                   name="adjustedStock"
                   type="number"
-                  value={formData.adjustedStock ?? ""}
+                  value={adjustedStock}
                   placeholder="Calculated automatically"
                   readOnly
                   disabled
@@ -531,38 +561,18 @@ const StockAdjustmentModal = ({
                 <option value="Others">Others</option>
               </Select>
             </Field>
-
-            {/* ATTACHMENT */}
-            {/* <Field>
-              <Label htmlFor="attachment">ATTACHMENT</Label>
-
-              <AttachmentWrapper>
-                <AttachmentInput
-                  type="text"
-                  value={
-                    formData.attachment?.name ||
-                    initialData?.attachmentName ||
-                    "-"
-                  }
-                  placeholder="-"
-                  readOnly
-                  aria-label="Selected attachment"
-                />
-
-                <UploadLabel htmlFor="attachment">
-                  <FiUpload size={14} />
-                </UploadLabel>
-
-                <HiddenFileInput
-                  id="attachment"
-                  name="attachment"
-                  type="file"
-                  onChange={handleFileChange}
-                  disabled={submitting}
-                />
-              </AttachmentWrapper>
-            </Field> */}
           </FormGrid>
+
+          {optionsError && (
+            <div
+              role="alert"
+              style={{ color: "#e53935", fontSize: 13, marginTop: 8 }}
+            >
+              {typeof optionsError === "string"
+                ? optionsError
+                : "Could not load warehouse and batch options."}
+            </div>
+          )}
 
           <ButtonGroup>
             <CancelButton type="button" onClick={onClose} disabled={submitting}>
@@ -577,7 +587,7 @@ const StockAdjustmentModal = ({
                 : isEdit
                   ? "UPDATE ADJUSTMENT"
                   : "SAVE ADJUSTMENT"}
-            </SaveButton>
+          </SaveButton>
           </ButtonGroup>
         </Form>
       </ModalContainer>

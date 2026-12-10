@@ -1,71 +1,53 @@
-import React, { useState, useRef, useEffect } from "react";
-import {  FiEdit2, FiTrash2 } from "react-icons/fi";
+import React from "react";
+import { PiDownloadSimple, PiEraser } from "react-icons/pi";
+import { FiX } from "react-icons/fi";
 
-import {
-    ActionWrapper,
-    ActionButton,
-    FloatingAction,
-} from "./CategoryActions.styles";
-import { PiDotsThreeCircleVerticalLight } from "react-icons/pi";
+import { ActionWrapper, IconButton } from "./CategoryActions.styles";
 
-const CategoryActions = ({ row, onEdit, onDelete }) => {
-    const [open, setOpen] = useState(false);
-    const wrapperRef = useRef(null);
-
-    useEffect(() => {
-        const handleClickOutside = (e) => {
-            if (
-                wrapperRef.current &&
-                !wrapperRef.current.contains(e.target)
-            ) {
-                setOpen(false);
-            }
-        };
-
-        document.addEventListener("mousedown", handleClickOutside);
-        return () =>
-            document.removeEventListener(
-                "mousedown",
-                handleClickOutside
-            );
-    }, []);
+/* Each button shows only when its handler is passed, so a row can have
+   just Download, or Edit + Delete, or all three. */
+const CategoryActions = ({ row, onDownload, onEdit, onDelete }) => {
+    const run = (handler) => (e) => {
+        e.stopPropagation();
+        handler?.(row);
+    };
 
     return (
-        <ActionWrapper ref={wrapperRef}>
-            <ActionButton
-                type="button"
-                onClick={() => setOpen((prev) => !prev)}
-            >
-                <PiDotsThreeCircleVerticalLight size={14} />
-            </ActionButton>
+        <ActionWrapper>
+            {onDownload && (
+                <IconButton
+                    type="button"
+                    title="Download"
+                    aria-label="Download"
+                    onClick={run(onDownload)}
+                >
+                    <PiDownloadSimple size={18} />
+                </IconButton>
+            )}
 
-            <FloatingAction
-                type="button"
-                $open={open}
-                $position="edit"
-                title="Edit"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onEdit?.(row);
-                    setOpen(false);
-                }}
-            >
-                <FiEdit2 size={12} />
-            </FloatingAction>
+            {onEdit && (
+                <IconButton
+                    type="button"
+                    title="Edit"
+                    aria-label="Edit"
+                    onClick={run(onEdit)}
+                >
+                    <PiEraser size={14} />
+                </IconButton>
+            )}
 
-            <FloatingAction
-                type="button"
-                $open={open}
-                $position="delete"
-                title="Delete"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete?.(row);
-                    setOpen(false);
-                }}
-            >
-                <FiTrash2 size={12} />
-            </FloatingAction>
+            {onDelete && (
+                <IconButton
+                    type="button"
+                    title="Delete"
+                    $variant="danger"
+                    aria-label="Delete"
+                    $danger
+                    onClick={run(onDelete)}
+                >
+                    <FiX size={14} />
+                </IconButton>
+            )}
         </ActionWrapper>
     );
 };

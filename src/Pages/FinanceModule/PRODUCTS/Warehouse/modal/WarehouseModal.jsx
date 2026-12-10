@@ -177,12 +177,11 @@ const WarehouseModal = ({
               : "Create a new warehouse to manage inventory and stock operations."}
           </Subtitle>
         </Header>
-
-        <Form onSubmit={handleSubmit}>
+     <Form onSubmit={handleSubmit} autoComplete="off">
           {/* Row 1 */}
           <FormGroup>
             <Label htmlFor="warehouseCode">Warehouse Code</Label>
-            {renderInput("warehouseCode", "1253698")}
+            {renderInput("warehouseCode", "WC001")}
           </FormGroup>
 
           <FormGroup>
